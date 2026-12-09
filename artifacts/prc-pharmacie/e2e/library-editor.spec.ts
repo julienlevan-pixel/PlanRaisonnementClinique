@@ -122,7 +122,12 @@ test('archives and restores a PRC while retaining its history', async ({ page })
     await route.fulfill({ json: data });
   });
   await page.goto('/prcs');
+  const searchResponse = page.waitForResponse(response => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/prcs' && url.searchParams.get('q') === 'Cas clinique';
+  });
   await page.getByLabel('Rechercher un PRC', { exact: true }).fill('Cas clinique');
+  await searchResponse;
   await expect(page.getByRole('heading', { name: data.name })).toBeVisible();
   await page.getByText('Autres actions', { exact: true }).click();
   await page.getByRole('button', { name: 'Archiver', exact: true }).click();

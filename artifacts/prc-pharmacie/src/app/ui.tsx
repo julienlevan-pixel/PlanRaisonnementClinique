@@ -259,6 +259,14 @@ export function Shell({
             <BookOpen size={17} />
             Mes PRC
           </Link>
+          <Link
+            href="/guide"
+            className={active("/guide") ? "nav-item selected" : "nav-item"}
+            aria-current={active("/guide") ? "page" : undefined}
+            onClick={() => setMobileOpen(false)}
+          >
+            <BookOpen size={17} /> Comment faire un PRC ?
+          </Link>
           {user?.role === "admin" && (
             <Link
               href="/admin"

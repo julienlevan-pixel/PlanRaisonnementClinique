@@ -39,8 +39,8 @@ async function acceptLogin(page: Page) {
     await page.route("**/api/auth/me", me => me.fulfill({ json: { user } }));
     await route.fulfill({ json: { user, csrfToken: "test-csrf" } });
   });
-  await page.route("**/api/prcs", route => route.fulfill({ json: [] }));
-  await page.route("**/api/workspace/summary", route => route.fulfill({ json: { recentLaunches: [] } }));
+  await page.route("**/api/prcs?*", route => route.fulfill({ json: [] }));
+  await page.route("**/api/teaching-sessions", route => route.fulfill({ json: [] }));
 }
 
 test("opens the dashboard after login and clears it after logout", async ({ page }) => {

@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Route, Switch, Router as WouterRouter } from "wouter";
 import { queryClient } from "./app/query";
 import { useActions } from "./app/actions";
+import { ProfessorGuide } from "./features/ProfessorJourney";
 import { Home } from "./features/Library";
 import { Login } from "./features/Auth";
 import { PrcEditor } from "./features/Editor";
@@ -44,6 +45,9 @@ function Router() {
       </Route>
       <Route path="/seances">
         <TeachingSessions actions={actions} />
+      </Route>
+      <Route path="/guide">
+        <ProfessorGuide actions={actions} />
       </Route>
       <Route path="/prcs">
         <Home actions={actions} view="library" />

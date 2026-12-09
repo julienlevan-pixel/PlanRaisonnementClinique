@@ -83,6 +83,26 @@ type TeachingSession = {
   cases: Case[];
   report: Report;
 };
+export function useTeachingSessions(archived = false) {
+  return useQuery({
+    queryKey: ["teaching-sessions", archived],
+    queryFn: () =>
+      api<
+        {
+          id: string;
+          name: string;
+          status: TeachingSession["status"];
+          role: TeachingSession["role"];
+          deliveryMode: TeachingSession["deliveryMode"];
+          created_at: string;
+          caseCount: number;
+          memberCount: number;
+          code: string;
+        }[]
+      >(`/api/teaching-sessions${archived ? "?archived=true" : ""}`),
+  });
+}
+
 const number = (n: number) =>
   n.toLocaleString("fr-CA", { maximumFractionDigits: 2 });
 
@@ -105,11 +125,7 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
   const [preparation, setPreparation] = useState<TeachingPreparation | null>(
     null,
   );
-  const list = useQuery({
-    queryKey: ["teaching-sessions", archived],
-    queryFn: () =>
-      api<any[]>(`/api/teaching-sessions${archived ? "?archived=true" : ""}`),
-  });
+  const list = useTeachingSessions(archived);
   const options = useQuery({
     queryKey: ["teaching-options"],
     queryFn: () => api<CaseOption[]>("/api/teaching-sessions/options"),
@@ -641,7 +657,10 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
         ...(skipUnanswered ? { skipUnanswered: true } : {}),
       }),
     onSuccess: () =>
-      cache.invalidateQueries({ queryKey: ["teaching-session", sessionId] }),
+      Promise.all([
+        cache.invalidateQueries({ queryKey: ["teaching-session", sessionId] }),
+        cache.invalidateQueries({ queryKey: ["teaching-sessions"] }),
+      ]),
   });
   const archive = useMutation({
     mutationFn: () =>
@@ -675,7 +694,10 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
     mutationFn: () =>
       api(`/api/teaching-sessions/${sessionId}/finish`, "POST", {}),
     onSuccess: () =>
-      cache.invalidateQueries({ queryKey: ["teaching-session", sessionId] }),
+      Promise.all([
+        cache.invalidateQueries({ queryKey: ["teaching-session", sessionId] }),
+        cache.invalidateQueries({ queryKey: ["teaching-sessions"] }),
+      ]),
   });
   const s = session.data,
     current = s?.cases[s.currentPosition];
