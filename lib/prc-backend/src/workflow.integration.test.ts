@@ -115,12 +115,25 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     await owner.session.call("/teachers", "GET", undefined, 403);
     const password = "test-initial-password-only";
     const teacher = await admin.session.call("/teachers", "POST", { username: "new-test-teacher", password }, 201);
+    const revealPath = `/teachers/${teacher.id}/temporary-password`;
+    await anonymous.call(revealPath, "POST", undefined, 401);
+    await owner.session.call(revealPath, "POST", undefined, 403);
+    assert.deepEqual(await admin.session.call(revealPath, "POST"), { password });
+    const accounts = await admin.session.call("/teachers");
+    assert.equal(accounts.find((account: { id: string }) => account.id === teacher.id).hasTemporaryPassword, true);
+    assert.equal(JSON.stringify(accounts).includes(password), false);
+    const encrypted = await pool.query("SELECT temporary_password_ciphertext FROM prc_private.users WHERE id=$1", [teacher.id]);
+    assert.notEqual(encrypted.rows[0].temporary_password_ciphertext, password);
     const session = new Session();
     const login = await session.call("/auth/login", "POST", { username: teacher.username, password });
     assert.equal(login.user.mustChangePassword, true);
     await session.call("/prcs", "POST", completeCase(), 403);
+    await session.call("/auth/change-password", "POST", { currentPassword: password, newPassword: password }, 400);
     await session.call("/auth/change-password", "POST", { currentPassword: password, newPassword: "new-test-password-only" });
     assert.equal((await session.call("/auth/me")).user.mustChangePassword, false);
+    await admin.session.call(revealPath, "POST", undefined, 404);
+    const cleared = await pool.query("SELECT temporary_password_ciphertext FROM prc_private.users WHERE id=$1", [teacher.id]);
+    assert.equal(cleared.rows[0].temporary_password_ciphertext, null);
     const permissions = await pool.query("SELECT has_schema_privilege('anon','prc_private','USAGE') AS anon, has_schema_privilege('authenticated','prc_private','USAGE') AS authenticated");
     assert.equal(permissions.rows[0].anon, false);
     assert.equal(permissions.rows[0].authenticated, false);
@@ -789,6 +802,10 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     const active = new Session();
     await active.call("/auth/login", "POST", { username: other.username, password: other.password });
     await admin.session.call(`/teachers/${other.id}`, "PATCH", { password: "reset-test-password-only" });
+    assert.deepEqual(
+      await admin.session.call(`/teachers/${other.id}/temporary-password`, "POST"),
+      { password: "reset-test-password-only" },
+    );
     await active.call("/auth/me", "GET", undefined, 401);
     await new Session().call("/auth/login", "POST", { username: other.username, password: other.password }, 401);
     const reset = new Session();

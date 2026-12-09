@@ -13,18 +13,21 @@ test("administrator creates, resets, disables and reactivates a teacher", async 
   };
   const teachers: any[] = [admin];
   const updates: any[] = [];
+  let temporaryPassword: string | undefined;
   await page.route("**/api/auth/me", (r) =>
     r.fulfill({ json: { user: admin } }),
   );
   await page.route("**/api/teachers", async (r) => {
     if (r.request().method() === "POST") {
-      const { username } = r.request().postDataJSON();
+      const { username, password } = r.request().postDataJSON();
+      temporaryPassword = password;
       const teacher = {
         ...admin,
         id: "teacher-test",
         username,
         role: "teacher",
         mustChangePassword: true,
+        hasTemporaryPassword: true,
       };
       teachers.push(teacher);
       await r.fulfill({ status: 201, json: teacher });
@@ -32,11 +35,15 @@ test("administrator creates, resets, disables and reactivates a teacher", async 
   });
   await page.route("**/api/teachers/teacher-test", async (r) => {
     const change = r.request().postDataJSON();
+    if (change.password) temporaryPassword = change.password;
     updates.push(change);
     const teacher = teachers.find((t) => t.id === "teacher-test");
     if (change.active !== undefined) teacher.active = change.active;
     await r.fulfill({ json: teacher });
   });
+  await page.route("**/api/teachers/teacher-test/temporary-password", (r) =>
+    r.fulfill({ json: { password: temporaryPassword } }),
+  );
   await page.goto("/admin");
   await page.getByLabel("Identifiant", { exact: true }).fill("teacher-test");
   await page
@@ -49,6 +56,12 @@ test("administrator creates, resets, disables and reactivates a teacher", async 
     "Compte enseignant créé",
   );
   const row = page.locator(".teacher-row").filter({ hasText: "teacher-test" });
+  await page.reload();
+  await expect(row.getByText("initial-test-only-password")).toHaveCount(0);
+  await row.getByRole("button", { name: "Afficher le mot de passe provisoire" }).click();
+  await expect(row.getByText("initial-test-only-password")).toBeVisible();
+  await row.getByRole("button", { name: "Masquer le mot de passe provisoire" }).click();
+  await expect(row.getByText("initial-test-only-password")).toHaveCount(0);
   await row.getByRole("button", { name: "Réinitialiser" }).click();
   await page
     .getByLabel("Nouveau mot de passe provisoire", { exact: true })
@@ -58,6 +71,15 @@ test("administrator creates, resets, disables and reactivates a teacher", async 
     .click();
   await expect(page.getByRole("status")).toContainText("anciennes sessions");
   expect(updates[0].password).toBe("reset-test-only-password");
+  await row.getByRole("button", { name: "Afficher le mot de passe provisoire" }).click();
+  await expect(row.getByText("reset-test-only-password")).toBeVisible();
+  temporaryPassword = undefined;
+  const teacher = teachers.find((t) => t.id === "teacher-test");
+  teacher.mustChangePassword = false;
+  teacher.hasTemporaryPassword = false;
+  await page.reload();
+  await expect(row.getByText("teacher-test", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Afficher le mot de passe provisoire" })).toHaveCount(0);
   await row.getByRole("button", { name: "Désactiver" }).click();
   await expect(row.getByRole("button", { name: "Réactiver" })).toBeVisible();
   await row.getByRole("button", { name: "Réactiver" }).click();

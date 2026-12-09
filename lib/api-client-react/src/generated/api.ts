@@ -72,6 +72,7 @@ import type {
   ReferenceGenerateInput,
   ReferenceValidateInput,
   RevealInput,
+  RevealTeacherTemporaryPassword200,
   RubricUpdateInput,
   SessionActionInput,
   StudentChoiceAnalysis,
@@ -811,6 +812,74 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
         TContext
       > => {
       return useMutation(getUpdateTeacherMutationOptions(options), queryClient);
+    }
+
+export const getRevealTeacherTemporaryPasswordUrl = (teacherId: string,) => {
+
+
+
+
+  return `/api/teachers/${teacherId}/temporary-password`
+}
+
+export const revealTeacherTemporaryPassword = async (teacherId: string, options?: Parameters<typeof customFetch>[1]): Promise<RevealTeacherTemporaryPassword200> => {
+
+  return customFetch<RevealTeacherTemporaryPassword200>(getRevealTeacherTemporaryPasswordUrl(teacherId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevealTeacherTemporaryPasswordMutationKey = () => ['revealTeacherTemporaryPassword'] as const;
+
+export const getRevealTeacherTemporaryPasswordMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revealTeacherTemporaryPassword>>, TError,RevealTeacherTemporaryPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof revealTeacherTemporaryPassword>>, TError,RevealTeacherTemporaryPasswordMutationVariables, TContext> => {
+
+const mutationKey = getRevealTeacherTemporaryPasswordMutationKey();
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof revealTeacherTemporaryPassword>>, RevealTeacherTemporaryPasswordMutationVariables> = (props) => {
+          const {teacherId} = props ?? {};
+
+          return  revealTeacherTemporaryPassword(teacherId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RevealTeacherTemporaryPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof revealTeacherTemporaryPassword>>>
+
+    export type RevealTeacherTemporaryPasswordMutationError = ErrorType<unknown>
+    export type RevealTeacherTemporaryPasswordMutationVariables = {teacherId: string}
+
+    export const useRevealTeacherTemporaryPassword = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof revealTeacherTemporaryPassword>>, TError,RevealTeacherTemporaryPasswordMutationVariables, TContext>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient): UseMutationResult<
+        Awaited<ReturnType<typeof revealTeacherTemporaryPassword>>,
+        TError,
+        RevealTeacherTemporaryPasswordMutationVariables,
+        TContext
+      > => {
+      return useMutation(getRevealTeacherTemporaryPasswordMutationOptions(options), queryClient);
     }
 
 export const getGetWorkspaceSummaryUrl = () => {

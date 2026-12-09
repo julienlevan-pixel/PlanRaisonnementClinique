@@ -13,5 +13,6 @@ export interface Teacher {
   role: TeacherRole;
   active: boolean;
   mustChangePassword: boolean;
+  hasTemporaryPassword?: boolean;
   createdAt: Date;
 }
