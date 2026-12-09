@@ -831,7 +831,8 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
   await t.test("Toux demo is complete, idempotent, computed and isolated by teacher", async () => {
     const fixture = await anonymous.call("/demo-case");
     assert.equal(fixture.observations.length, 20);
-    assert.doesNotMatch(fixture.scenario, /fictif|démonstration|\n/i);
+    assert.doesNotMatch(fixture.scenario, /fictif|démonstration/i);
+    assert.equal(fixture.scenario.split("\n\n").length, 3);
     for (const clinicalDetail of [
       "toux sèche persistante depuis huit semaines", "hypertension depuis trois mois",
       "trois semaines après l’introduction", "pas de toux chronique auparavant",

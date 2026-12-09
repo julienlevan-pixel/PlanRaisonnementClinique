@@ -60,11 +60,6 @@
   cursor: pointer;
   font-size: 14px;
 }
-.public-prc-home .public-demo-link {
-  margin-top: 23px;
-  font-size: 13px;
-  text-decoration-color: hsl(var(--primary) / 0.4);
-}
 .public-prc-home .public-demo-disclosure {
   border: 1px solid hsl(var(--border) / 0.8);
   border-radius: 12px;
@@ -166,6 +161,11 @@
   font-size: 15px;
   line-height: 1.8;
 }
+@media (width > 700px) {
+  .public-demo-body .participant-response-tools {
+    display: none;
+  }
+}
 .public-prc-home .public-prc-footer {
   margin-top: 14px;
   border-top-color: hsl(var(--border) / 0.6);
@@ -238,10 +238,6 @@
     font-size: 14px;
     line-height: 1.7;
     margin: 20px 0 0;
-  }
-  .public-prc-home .public-demo-link {
-    order: 4;
-    margin-top: 18px;
   }
   .public-demo-disclosure > summary {
     flex-wrap: wrap;

@@ -106,15 +106,20 @@ test("the public Toux preview uses only student controls and never writes respon
   await page.route("**/api/auth/me", (r) =>
     r.fulfill({ status: 401, json: { error: "Connexion requise." } }),
   );
-  await page.route("**/api/demo-case", (r) => r.fulfill({ json: data }));
+  const paragraphs = [
+    data.scenario,
+    "Elle signale aussi des raclements de gorge.",
+    "La radiographie pulmonaire ne montre aucune anomalie aiguë.",
+  ];
+  await page.route("**/api/demo-case", (r) =>
+    r.fulfill({ json: { ...data, scenario: paragraphs.join("\n\n") } }),
+  );
   const writes: string[] = [];
   page.on("request", (r) => {
     if (!["GET", "HEAD"].includes(r.method())) writes.push(r.url());
   });
   await page.goto("/");
-  await page
-    .getByRole("link", { name: "Découvrir l’exemple « Toux »", exact: true })
-    .click();
+  await page.getByText("Voir le questionnaire", { exact: true }).click();
   const preview = page.getByRole("region", {
     name: "Toux — essai du tableau",
     exact: true,
@@ -122,7 +127,7 @@ test("the public Toux preview uses only student controls and never writes respon
   await expect(
     page.getByRole("heading", { name: "Présentation du cas" }),
   ).toBeVisible();
-  await expect(preview.locator(".preview-scenario")).toHaveText(data.scenario);
+  await expect(preview.locator("p.preview-scenario")).toHaveText(paragraphs);
   await expect(
     preview.getByText(data.instructions, { exact: true }),
   ).toHaveCount(0);
@@ -193,22 +198,15 @@ test("the public Toux preview uses only student controls and never writes respon
       ),
     ).toBe(true);
   }
-  await preview
-    .getByRole("button", { name: "Revoir le cas", exact: true })
-    .click();
-  await expect(page.getByRole("dialog")).toContainText(
-    "Observation fictive 20",
-  );
-  await expect(page.getByRole("dialog")).not.toContainText(data.instructions);
-  await page.keyboard.press("Escape");
   await expect(
     preview.getByRole("button", { name: "Revoir le cas", exact: true }),
-  ).toBeFocused();
+  ).toHaveCount(0);
   await preview.screenshot({
     path: testInfo.outputPath("preview-student-mobile.png"),
     animations: "disabled",
   });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(preview.locator(".participant-response-tools")).toBeHidden();
   await expect(
     preview.getByLabel("Impression clinique", { exact: true }),
   ).toBeVisible();

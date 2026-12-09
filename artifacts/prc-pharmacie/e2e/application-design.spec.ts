@@ -157,9 +157,7 @@ test("the public preview preserves selections and prints both impressions at 320
   );
   await page.setViewportSize({ width: 320, height: 844 });
   await page.goto("/");
-  await page
-    .getByRole("link", { name: "Découvrir l’exemple « Toux »", exact: true })
-    .click();
+  await page.getByText("Voir le questionnaire", { exact: true }).click();
   const preview = page.getByRole("region", {
     name: "Toux — essai du tableau",
     exact: true,

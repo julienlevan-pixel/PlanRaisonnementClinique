@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
@@ -70,7 +70,6 @@ export function Home({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [demoProgress, setDemoProgress] = useState("");
-  const publicDemoDetails = useRef<HTMLDetailsElement>(null);
   const [, navigate] = useLocation();
   const cache = useQueryClient();
   useEffect(() => {
@@ -284,20 +283,9 @@ export function Home({
                 </div>
               </form>
               <ResumeParticipation />
-              <a
-                className="public-demo-link"
-                href="#demo-toux"
-                onClick={() => {
-                  if (publicDemoDetails.current)
-                    publicDemoDetails.current.open = true;
-                }}
-              >
-                Découvrir l’exemple « Toux » <ArrowRight size={15} />
-              </a>
             </div>
           </section>
           <details
-            ref={publicDemoDetails}
             id="demo-toux"
             className="public-demo-section public-demo-disclosure"
           >
