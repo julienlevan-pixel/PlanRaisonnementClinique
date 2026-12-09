@@ -99,7 +99,7 @@ test("the professor can compare both preview roles without changing the authored
   expect(writes).toEqual([]);
 });
 
-test("the Toux preview uses mobile participant controls and keeps independent student and expert trials without writes", async ({
+test("the public Toux preview uses only student controls and never writes responses", async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -120,8 +120,21 @@ test("the Toux preview uses mobile participant controls and keeps independent st
     exact: true,
   });
   await expect(
-    preview.getByRole("button", { name: "Vue étudiant", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+    page.getByRole("heading", { name: "Présentation du cas" }),
+  ).toBeVisible();
+  await expect(preview.locator(".preview-scenario")).toHaveText(data.scenario);
+  await expect(
+    preview.getByText(data.instructions, { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    preview.getByText("Vous pouvez essayer le tableau.", { exact: false }),
+  ).toHaveCount(0);
+  await expect(
+    preview.getByText("Essayer le questionnaire :", { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    preview.getByRole("button", { name: /^Vue (étudiant|expert)$/ }),
+  ).toHaveCount(0);
   await preview
     .getByLabel("Impression clinique", { exact: true })
     .selectOption("a");
@@ -144,42 +157,6 @@ test("the Toux preview uses mobile participant controls and keeps independent st
       .locator('option[value="a"]'),
   ).toHaveJSProperty("disabled", true);
   await preview.getByTestId("choice-alternative-negative-o6").click();
-  await preview
-    .getByRole("button", { name: "Vue expert", exact: true })
-    .click();
-  await expect(
-    preview.getByLabel("Impression clinique", { exact: true }),
-  ).toHaveValue("");
-  await expect(preview).toContainText("Attribuez une importance clinique");
-  await preview
-    .getByLabel("Impression clinique", { exact: true })
-    .selectOption("b");
-  await preview.getByTestId("choice-main-positive-o0").click();
-  const points = preview.getByRole("radiogroup", {
-    name: "Points impression clinique — Observation fictive 1",
-    exact: true,
-  });
-  await expect(points.getByRole("radio", { checked: true })).toHaveCount(0);
-  await points.getByRole("radio", { name: /^3/ }).click();
-  await preview.getByTestId("choice-main-negative-o0").click();
-  await expect(points.getByRole("radio", { name: /^3/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await preview
-    .getByRole("button", { name: "Alternative · 0/5", exact: true })
-    .click();
-  await preview.getByTestId("choice-alternative-positive-o1").click();
-  await preview
-    .getByRole("radiogroup", {
-      name: "Points impression clinique alternative — Observation fictive 2",
-      exact: true,
-    })
-    .getByRole("radio", { name: /^2/ })
-    .click();
-  await preview
-    .getByRole("button", { name: "Vue étudiant", exact: true })
-    .click();
   await expect(
     preview.getByLabel("Impression clinique alternative", { exact: true }),
   ).toHaveValue("b");
@@ -200,19 +177,6 @@ test("the Toux preview uses mobile participant controls and keeps independent st
   await expect(preview.getByTestId("choice-main-positive-o5")).toHaveAttribute(
     "aria-pressed",
     "false",
-  );
-  await preview
-    .getByRole("button", { name: "Vue expert", exact: true })
-    .click();
-  await preview
-    .getByRole("button", { name: "Principale · 1/5", exact: true })
-    .click();
-  await expect(
-    preview.getByLabel("Impression clinique", { exact: true }),
-  ).toHaveValue("b");
-  await expect(points.getByRole("radio", { name: /^3/ })).toHaveAttribute(
-    "aria-checked",
-    "true",
   );
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 });
@@ -235,12 +199,13 @@ test("the Toux preview uses mobile participant controls and keeps independent st
   await expect(page.getByRole("dialog")).toContainText(
     "Observation fictive 20",
   );
+  await expect(page.getByRole("dialog")).not.toContainText(data.instructions);
   await page.keyboard.press("Escape");
   await expect(
     preview.getByRole("button", { name: "Revoir le cas", exact: true }),
   ).toBeFocused();
   await preview.screenshot({
-    path: testInfo.outputPath("preview-expert-mobile.png"),
+    path: testInfo.outputPath("preview-student-mobile.png"),
     animations: "disabled",
   });
   await page.setViewportSize({ width: 1280, height: 900 });

@@ -320,18 +320,19 @@ export function Home({
               </span>
             </summary>
             <div className="public-demo-body">
-              <p className="public-demo-caption">Exemple fictif</p>
+              <h2 className="public-demo-caption">Présentation du cas</h2>
               {publicDemo.isLoading ? (
-                <Loading label="Chargement des 20 observations de démonstration…" />
+                <Loading label="Chargement du cas…" />
               ) : publicDemo.isError ? (
                 <ErrorBox
-                  message="L’aperçu fictif n’est pas disponible pour le moment."
+                  message="L’exemple n’est pas disponible pour le moment."
                   retry={() => publicDemo.refetch()}
                 />
               ) : publicDemo.data ? (
                 <CasePreview
                   data={publicDemo.data}
                   title="Toux — essai du tableau"
+                  publicExample
                 />
               ) : null}
             </div>

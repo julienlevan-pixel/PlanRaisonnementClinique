@@ -24,7 +24,7 @@ test('imports twenty observations, preserves IDs and allows undo before saving',
   });
   await page.goto(`/prc/${id}`);
   await page.getByText('Importer plusieurs données (facultatif)', { exact: true }).click();
-  await page.getByLabel('Coller les observations, une par ligne').fill(Array.from({ length: 20 }, (_, index) => `Observation importée ${index + 1} | Symptômes`).join('\n'));
+  await page.getByLabel('Coller les observations, une par ligne').fill(Array.from({ length: 20 }, (_, index) => `Observation importée ${index + 1}${index < 18 ? " | Symptômes" : index === 18 ? " |" : ""}`).join('\n'));
   await page.getByRole('button', { name: 'Importer les lignes', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Texte de l’observation 25', exact: true })).toHaveValue('Observation importée 20');
   await page.getByRole('button', { name: 'Supprimer l’observation 1', exact: true }).click();
@@ -37,6 +37,7 @@ test('imports twenty observations, preserves IDs and allows undo before saving',
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Enregistré en base' })).toBeVisible();
   expect(saved).toHaveLength(25);
+  expect(saved.slice(-3).map(observation => observation.category)).toEqual(["Symptômes", "", ""]);
   expect(saved.slice(0, 5).map(observation => observation.id)).toEqual(observations.map(observation => observation.id));
   expect(new Set(saved.map(observation => observation.id)).size).toBe(25);
   for (const observation of saved) expect(observation.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
@@ -63,9 +64,11 @@ test('builds the final clinical grid one row at a time and saves categories, tex
   await page.getByRole('button', { name: 'Ajouter une ligne', exact: true }).click();
   await expect(page.getByLabel('Texte de l’observation 1', { exact: true })).toBeFocused();
   await expect(page.getByLabel('Catégorie de l’observation 1', { exact: true }).locator('option')).toHaveText([
-    'Démographie', 'Description de la plainte', 'Examen physique', 'Laboratoires', 'Médicaments', 'Antécédents', 'Autre',
+    'Sans catégorie', 'Démographie', 'Description de la plainte', 'Examen physique', 'Laboratoires', 'Médicaments', 'Antécédents', 'Autre',
   ]);
-  await page.getByLabel('Catégorie de l’observation 1', { exact: true }).selectOption('Démographie');
+  const firstCategory = page.getByLabel('Catégorie de l’observation 1', { exact: true });
+  await expect(firstCategory).toHaveValue('');
+  await firstCategory.selectOption('Démographie');
   await page.getByLabel('Texte de l’observation 1', { exact: true }).fill('Femme de 54 ans');
   await page.getByRole('button', { name: 'Ajouter la ligne suivante', exact: true }).click();
   await page.getByLabel('Catégorie de l’observation 2', { exact: true }).selectOption('Laboratoires');
@@ -76,14 +79,17 @@ test('builds the final clinical grid one row at a time and saves categories, tex
   await expect(page.getByLabel('Catégorie de l’observation 1', { exact: true })).toHaveValue('Laboratoires');
   await page.getByRole('button', { name: 'Annuler le déplacement', exact: true }).click();
   await expect(page.getByLabel('Texte de l’observation 1', { exact: true })).toHaveValue('Femme de 54 ans');
+  await firstCategory.selectOption('');
+  expect((await table.locator('tbody tr').first().boundingBox())!.height).toBeLessThan(100);
   expect(await table.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('editor-desktop.png'), fullPage: true, animations: 'disabled' });
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Enregistré en base' })).toBeVisible();
   expect(saved.map(row => [row.text, row.category, row.position])).toEqual([
-    ['Femme de 54 ans', 'Démographie', 0], ['Créatinine à 135 µmol/L', 'Laboratoires', 1],
+    ['Femme de 54 ans', '', 0], ['Créatinine à 135 µmol/L', 'Laboratoires', 1],
   ]);
   await page.reload();
+  await expect(firstCategory).toHaveValue('');
   await expect(page.getByLabel('Catégorie de l’observation 2', { exact: true })).toHaveValue('Laboratoires');
   await page.getByRole('button', { name: 'Prévisualiser le questionnaire', exact: true }).click();
   const preview = page.getByRole('region', { name: 'Prévisualisation du questionnaire', exact: true });

@@ -196,7 +196,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
     pendingObservationFocus.current = id;
     update("observations", [
       ...form.observations,
-      { id, text: "", category: "Autre", position: form.observations.length },
+      { id, text: "", category: "", position: form.observations.length },
     ]);
   };
   const undo = () => {
@@ -235,8 +235,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
       return {
         id: crypto.randomUUID(),
         text: (divider < 0 ? line : line.slice(0, divider)).trim(),
-        category:
-          divider < 0 ? "Autre" : line.slice(divider + 1).trim() || "Autre",
+        category: divider < 0 ? "" : line.slice(divider + 1).trim(),
         position: form.observations.length + index,
       };
     });
@@ -599,7 +598,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               id="prc-scenario"
               label="Scénario clinique"
               maxLength={20000}
-              rows={8}
+              rows={5}
               value={form.scenario}
               onChange={(event) => update("scenario", event.target.value)}
               placeholder="Présentez la situation, les antécédents et le contexte de consultation…"
@@ -694,9 +693,8 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               <div>
                 <h2>Données cliniques · tableau du questionnaire</h2>
                 <p>
-                  Ajoutez une ligne, choisissez son type et saisissez la donnée
-                  clinique. Vous construisez directement la grille que verront
-                  les participants.
+                  Saisissez une donnée clinique par ligne. La catégorie est
+                  facultative.
                 </p>
               </div>
             </div>
@@ -729,101 +727,93 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               hasAlternative
               renderObservation={(observation, index) => (
                 <div className="clinical-row-fields">
-                  <div className="clinical-row-heading">
-                    <b>Donnée {String(index + 1).padStart(2, "0")}</b>
-                    <div className="obs-order">
-                      <button
-                        type="button"
-                        disabled={index === 0}
-                        aria-label={`Monter l’observation ${index + 1}`}
-                        onClick={() => move(index, -1)}
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        disabled={index === form.observations.length - 1}
-                        aria-label={`Descendre l’observation ${index + 1}`}
-                        onClick={() => move(index, 1)}
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Supprimer l’observation ${index + 1}`}
-                        onClick={() => {
-                          remember({
-                            label: "la suppression de l’observation",
-                            observations: structuredClone(form.observations),
-                          });
-                          update(
-                            "observations",
-                            normalizeOrder(
-                              form.observations.filter(
-                                (value) => value.id !== observation.id,
-                              ),
-                            ),
-                          );
-                        }}
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
-                  </div>
-                  <label className="clinical-category">
-                    <span>Type de donnée clinique</span>
-                    <select
-                      aria-label={`Catégorie de l’observation ${index + 1}`}
-                      value={observation.category || "Autre"}
-                      onChange={(event) =>
-                        update(
-                          "observations",
-                          form.observations.map((value) =>
-                            value.id === observation.id
-                              ? { ...value, category: event.target.value }
-                              : value,
-                          ),
-                        )
-                      }
-                    >
-                      {observation.category &&
-                        !clinicalDataCategories.some(
-                          (category) => category === observation.category,
-                        ) && (
-                          <option value={observation.category}>
-                            {observation.category} (catégorie existante)
-                          </option>
-                        )}
-                      {clinicalDataCategories.map((category) => (
-                        <option key={category} value={category}>
-                          {category}
+                  <span className="clinical-row-number" aria-hidden="true">
+                    {index + 1}.
+                  </span>
+                  <textarea
+                    id={`editor-observation-${observation.id}`}
+                    aria-label={`Texte de l’observation ${index + 1}`}
+                    rows={1}
+                    value={observation.text}
+                    placeholder="Ex. Température à 38,5 °C"
+                    onChange={(event) =>
+                      update(
+                        "observations",
+                        form.observations.map((value) =>
+                          value.id === observation.id
+                            ? { ...value, text: event.target.value }
+                            : value,
+                        ),
+                      )
+                    }
+                  />
+                  <select
+                    className="clinical-row-category"
+                    aria-label={`Catégorie de l’observation ${index + 1}`}
+                    value={observation.category ?? ""}
+                    onChange={(event) =>
+                      update(
+                        "observations",
+                        form.observations.map((value) =>
+                          value.id === observation.id
+                            ? { ...value, category: event.target.value }
+                            : value,
+                        ),
+                      )
+                    }
+                  >
+                    <option value="">Sans catégorie</option>
+                    {observation.category &&
+                      !clinicalDataCategories.some(
+                        (category) => category === observation.category,
+                      ) && (
+                        <option value={observation.category}>
+                          {observation.category} (catégorie existante)
                         </option>
-                      ))}
-                    </select>
-                  </label>
-                  <div className="clinical-row-text">
-                    <label
-                      htmlFor={`editor-observation-${observation.id}`}
-                      className="sr-only"
+                      )}
+                    {clinicalDataCategories.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="obs-order">
+                    <button
+                      type="button"
+                      disabled={index === 0}
+                      aria-label={`Monter l’observation ${index + 1}`}
+                      onClick={() => move(index, -1)}
                     >
-                      Texte de l’observation {index + 1}
-                    </label>
-                    <textarea
-                      id={`editor-observation-${observation.id}`}
-                      rows={3}
-                      value={observation.text}
-                      placeholder="Ex. Température à 38,5 °C, mesurée à la consultation"
-                      onChange={(event) =>
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      disabled={index === form.observations.length - 1}
+                      aria-label={`Descendre l’observation ${index + 1}`}
+                      onClick={() => move(index, 1)}
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Supprimer l’observation ${index + 1}`}
+                      onClick={() => {
+                        remember({
+                          label: "la suppression de l’observation",
+                          observations: structuredClone(form.observations),
+                        });
                         update(
                           "observations",
-                          form.observations.map((value) =>
-                            value.id === observation.id
-                              ? { ...value, text: event.target.value }
-                              : value,
+                          normalizeOrder(
+                            form.observations.filter(
+                              (value) => value.id !== observation.id,
+                            ),
                           ),
-                        )
-                      }
-                    />
+                        );
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
                   </div>
                 </div>
               )}
@@ -849,8 +839,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
                 }
               />
               <small className="field-hint">
-                Type facultatif après le caractère |. Le type par défaut est «
-                Autre ».
+                Ajoutez | suivi d’une catégorie seulement si elle est utile.
               </small>
               <div className="editor-actions">
                 <Btn
@@ -868,7 +857,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
                       ...Array.from({ length: 20 }, (_, index) => ({
                         id: crypto.randomUUID(),
                         text: "",
-                        category: "Autre",
+                        category: "",
                         position: form.observations.length + index,
                       })),
                     ])

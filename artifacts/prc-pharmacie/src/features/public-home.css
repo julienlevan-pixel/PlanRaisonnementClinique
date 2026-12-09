@@ -161,19 +161,10 @@
   padding: 0;
   border-radius: 0;
 }
-.public-demo-body .case-preview > header {
-  display: none;
-}
 .public-demo-body .preview-scenario {
   margin-top: 0;
   font-size: 15px;
   line-height: 1.8;
-}
-.public-demo-body .preview-local-note {
-  border-left-width: 2px;
-  background: hsl(var(--background));
-  color: hsl(var(--muted-foreground));
-  font-size: 12px;
 }
 .public-prc-home .public-prc-footer {
   margin-top: 14px;

@@ -233,14 +233,13 @@ export function DiagnosticCorrectionTable({
             </tr>
           </thead>
           <tbody>
-            {correction.observations.map((row) => (
+            {correction.observations.map((row, index) => (
               <tr
                 key={row.observationId}
                 className={row.studentSign ? "review-own-choice" : undefined}
               >
                 <th scope="row">
-                  <small>{row.category}</small>
-                  {row.label}
+                  {index + 1}. {row.label}
                   {row.topClinical && (
                     <small className="review-best">
                       Meilleure sélection de cinq · signe{" "}
