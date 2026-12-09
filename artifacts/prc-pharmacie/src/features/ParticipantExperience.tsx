@@ -19,6 +19,19 @@ export type ResponseCase = {
   diagnostics: { id: string; label: string }[];
   observations: { id: string; text: string; category?: string }[];
 };
+function StudentEvidenceSignGuidance({ className }: { className?: string }) {
+  return (
+    <p className={className}>
+      <strong>En faveur (+) :</strong> cette donnée appuie l’impression clinique.{" "}
+      <strong>En défaveur (−) :</strong> cette donnée est un argument contre
+      l’impression clinique. Elle la rend moins probable, mais ne suffit pas
+      toujours à l’écarter. Vous pouvez retenir une impression clinique tout en
+      reconnaissant que certaines données vont contre elle. C’est aussi valable
+      pour votre impression principale. Vous n’avez pas à utiliser les deux
+      signes pour chaque impression.
+    </p>
+  );
+}
 export function ResponseSelectionInstructions({
   expert,
   exactFive,
@@ -44,6 +57,7 @@ export function ResponseSelectionInstructions({
         Une même donnée peut soutenir une impression clinique et affaiblir
         l’autre. Cliquez à nouveau sur un signe retenu pour retirer ce choix.
       </p>
+      {!expert && <StudentEvidenceSignGuidance className="body-copy" />}
     </>
   );
 }
@@ -91,6 +105,7 @@ export function ParticipantInstructions({
         )}
         <li>Vérifiez votre copie, puis transmettez-la définitivement.</li>
       </ol>
+      {!expert && <StudentEvidenceSignGuidance />}
       <p>
         {expert
           ? "Vous pourrez ensuite comparer vos choix aux réponses anonymes du panel."
