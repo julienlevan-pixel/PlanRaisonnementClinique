@@ -47,6 +47,10 @@ export function CasePreview({
   );
   const copy = copies[role];
   const expert = role === "panel";
+  const scenario = data.scenario || "Le scénario du cas apparaîtra ici.";
+  const paragraphs = publicExample
+    ? scenario.split(/\r?\n\s*\r?\n/)
+    : [scenario];
   const update = (patch: Partial<PreviewCopy>) =>
     setCopies((current) => ({
       ...current,
@@ -92,9 +96,11 @@ export function CasePreview({
           <p>{data.name || "PRC sans nom"}</p>
         </header>
       )}
-      <p className="preview-scenario">
-        {data.scenario || "Le scénario du cas apparaîtra ici."}
-      </p>
+      {paragraphs.map((paragraph, index) => (
+        <p key={index} className="preview-scenario">
+          {paragraph}
+        </p>
+      ))}
       {!publicExample && (
         <>
           <p className="body-copy">{data.instructions}</p>
@@ -136,13 +142,15 @@ export function CasePreview({
           <ResponseSelectionInstructions expert={expert} exactFive />
         )}
         <div className="participant-response-tools">
-          <CaseQuickAccess
-            data={publicExample ? { ...data, instructions: undefined } : data}
-          />
-          <span className="participant-response-progress">
-            Principale : {copy.mainChoices.length}/5 · Alternative :{" "}
-            {copy.alternativeChoices.length}/5
-          </span>
+          {!publicExample && (
+            <>
+              <CaseQuickAccess data={data} />
+              <span className="participant-response-progress">
+                Principale : {copy.mainChoices.length}/5 · Alternative :{" "}
+                {copy.alternativeChoices.length}/5
+              </span>
+            </>
+          )}
           <MobileImpressionSwitch
             controlsId={`${idPrefix}-observation-matrix`}
             active={copy.mobileRole}

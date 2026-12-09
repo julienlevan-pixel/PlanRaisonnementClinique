@@ -295,7 +295,8 @@ test('public Toux preview unfolds on demand, preserves choices and never creates
   await expect(preview).not.toBeVisible();
   await expect(page.locator('.reasoning-words em')).toHaveText('Justifier.');
   await page.screenshot({ path: testInfo.outputPath('home-desktop.png'), fullPage: true, animations: 'disabled' });
-  await page.getByRole('link', { name: 'Découvrir l’exemple « Toux »', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Découvrir l’exemple « Toux »', exact: true })).toHaveCount(0);
+  await page.getByText('Voir le questionnaire', { exact: true }).click();
   await expect(preview).toBeVisible();
   await expect(preview).toContainText('Observation fictive 20');
   await preview.getByLabel('Impression clinique', { exact: true }).selectOption(diagnostics[0].id);

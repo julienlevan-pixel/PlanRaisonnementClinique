@@ -25,7 +25,6 @@
 .public-prc-description{font-size:15px;line-height:1.8;color:hsl(var(--muted-foreground));margin:0 0 28px}
 .public-prc-welcome .public-join{padding:20px;background:hsl(var(--background));margin:0}
 .public-prc-welcome .public-join p{font-size:13px;line-height:1.6;color:hsl(var(--muted-foreground));margin:8px 0 16px}
-.public-demo-link{display:inline-flex;align-items:center;gap:10px;align-self:flex-start;margin-top:26px;font-size:14px;color:hsl(var(--primary));text-decoration:underline;text-underline-offset:4px}
 .public-demo-section{scroll-margin-top:24px}
 .public-demo-section .public-demo-intro{border-top:0;padding-top:0}
 @media(max-width:900px){.public-prc-hero{grid-template-columns:1fr 1fr}.reasoning-statement{padding:36px 26px;min-height:530px}.reasoning-words{font-size:clamp(48px,6vw,64px)}.public-prc-welcome{padding:30px 24px}.reasoning-description{font-size:15px}.reasoning-desktop-break{display:none}}
