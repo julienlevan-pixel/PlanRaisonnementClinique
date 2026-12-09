@@ -702,6 +702,22 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     await participant.call("/participant/response", "PUT", { ...answer(prc), revision: 1 }, 409);
   });
 
+  await t.test("clinical categories are optional and existing categories can be cleared", async () => {
+    const input = completeCase();
+    const { category: categoryToKeep, ...observation } = input.observations[0];
+    const observations = [observation, { ...input.observations[1], category: categoryToKeep }];
+    const created = await owner.session.call("/prcs", "POST", { ...input, observations }, 201);
+    const path = `/prcs/${created.id}`;
+    const saved = await owner.session.call(path);
+    assert.equal(saved.observations[0].category, "");
+    assert.equal(saved.observations[1].category, categoryToKeep);
+    observations[1] = { ...observations[1], category: "" };
+    await owner.session.call(path, "PUT", { ...input, observations, version: saved.version });
+    const updated = await owner.session.call(path);
+    assert.equal(updated.observations[1].category, "");
+    assert.equal(updated.observations[1].text, input.observations[1].text);
+  });
+
   await t.test("trial campaigns cannot generate references and library edits preserve history", async () => {
     const trial = await owner.session.call(`/prcs/${prc.id}/trial`, "POST", {}, 201);
     const trialLaunch = trial.launch;

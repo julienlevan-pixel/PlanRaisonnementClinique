@@ -12,6 +12,7 @@ import {
   ArrowRight,
   ChevronDown,
   Save,
+  Printer,
   ShieldCheck,
   Brain,
 } from "lucide-react";
@@ -52,6 +53,11 @@ import {
 } from "./LiveSession";
 
 type Role = "main" | "alternative";
+const importanceLabels = [
+  "Peu importante",
+  "Importante",
+  "Très importante",
+] as const;
 type CaseData = {
   teacherName?: string;
   caseCount?: number;
@@ -1329,6 +1335,12 @@ export function ObservationMatrix({
     return (
       <div className="expert-points">
         <span>Importance clinique</span>
+        <span className="matrix-print-importance">
+          Importance clinique
+          {selected.points && selected.points >= 1 && selected.points <= 3
+            ? ` · ${selected.points} – ${importanceLabels[selected.points - 1]}`
+            : ""}
+        </span>
         <div
           className="importance-buttons"
           id={`${idPrefix}-${role}-points-${observation.id}`}
@@ -1372,28 +1384,26 @@ export function ObservationMatrix({
               ?.focus();
           }}
         >
-          {(["Peu importante", "Importante", "Très importante"] as const).map(
-            (label, index) => (
-              <button
-                type="button"
-                key={label}
-                data-importance={index + 1}
-                role="radio"
-                aria-checked={selected.points === index + 1}
-                tabIndex={
-                  selected.points === index + 1 ||
-                  (!selected.points && index === 0)
-                    ? 0
-                    : -1
-                }
-                disabled={disabled}
-                onClick={() => update(index + 1)}
-              >
-                <b>{index + 1}</b>
-                <small>{label}</small>
-              </button>
-            ),
-          )}
+          {importanceLabels.map((label, index) => (
+            <button
+              type="button"
+              key={label}
+              data-importance={index + 1}
+              role="radio"
+              aria-checked={selected.points === index + 1}
+              tabIndex={
+                selected.points === index + 1 ||
+                (!selected.points && index === 0)
+                  ? 0
+                  : -1
+              }
+              disabled={disabled}
+              onClick={() => update(index + 1)}
+            >
+              <b>{index + 1}</b>
+              <small>{label}</small>
+            </button>
+          ))}
         </div>
       </div>
     );
@@ -1435,7 +1445,7 @@ export function ObservationMatrix({
       id={mobileRole ? `${idPrefix}-observation-matrix` : undefined}
       data-active-impression={mobileRole}
       data-expert={expertPoints || undefined}
-      className={`observation-choices prc-matrix-scroll${mobileRole ? " responsive-impression-matrix" : ""}`}
+      className={`observation-choices prc-matrix-scroll${mobileRole ? " responsive-impression-matrix" : ""}${renderObservation ? "" : " clinical-response-matrix"}`}
       aria-label={
         renderObservation
           ? "Création du tableau clinique"
@@ -1449,6 +1459,15 @@ export function ObservationMatrix({
           {renderObservation
             ? "Votre tableau clinique se construit ici, ligne par ligne"
             : "Une liste de données cliniques, deux impressions cliniques indépendantes"}
+          {!renderObservation && observations.length > 0 && (
+            <button
+              type="button"
+              className="matrix-print-button"
+              onClick={() => window.print()}
+            >
+              <Printer size={15} aria-hidden="true" /> Imprimer le tableau
+            </button>
+          )}
         </caption>
         <thead>
           <tr>
@@ -1473,6 +1492,12 @@ export function ObservationMatrix({
                   disabled={disabled}
                   onChange={(value) => onDiagnosisChange("main", value)}
                 />
+              )}
+              {diagnostics && (
+                <span className="matrix-print-impression">
+                  {diagnostics.find(({ id }) => id === mainDiagnosticId)
+                    ?.label || "Choisir une impression clinique"}
+                </span>
               )}
             </th>
             {hasAlternative && (
@@ -1503,6 +1528,13 @@ export function ObservationMatrix({
                     }
                   />
                 )}
+                {diagnostics && (
+                  <span className="matrix-print-impression">
+                    {diagnostics.find(
+                      ({ id }) => id === alternativeDiagnosticId,
+                    )?.label || "Choisir une impression clinique"}
+                  </span>
+                )}
               </th>
             )}
           </tr>
@@ -1514,12 +1546,12 @@ export function ObservationMatrix({
                 {renderObservation ? (
                   renderObservation(observation, index)
                 ) : (
-                  <>
-                    <small>
-                      {observation.category || "Autre"} · {index + 1}
-                    </small>
+                  <span className="clinical-response-observation">
+                    <span className="clinical-response-number">
+                      {index + 1}.{" "}
+                    </span>
                     <span>{observation.text}</span>
-                  </>
+                  </span>
                 )}
               </th>
               <td data-impression="main">

@@ -216,7 +216,7 @@ function safePrcInput(value: JsonRecord): CaseData {
       }
       const row = item as JsonRecord;
       const text = optionalString(row.text, 10000);
-      const category = optionalString(row.category, 80) || "Autre";
+      const category = optionalString(row.category, 80);
       const position = Number.isInteger(row.position)
         ? Number(row.position)
         : index;

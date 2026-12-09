@@ -186,6 +186,24 @@ test("the same readable preview preserves selections and expert importance at 32
     "aria-checked",
     "true",
   );
+  const matrix = preview.getByRole("region", {
+    name: "Justification des deux impressions cliniques",
+  });
+  await expect(matrix.getByRole("rowheader").first()).toHaveText(
+    "1. Donnée clinique 1",
+  );
+  await expect(
+    matrix.getByText("Examen physique", { exact: true }),
+  ).toHaveCount(0);
+  await page.emulateMedia({ media: "print" });
+  await expect(
+    matrix.getByRole("columnheader", { name: /Alternative/ }),
+  ).toBeVisible();
+  await expect(matrix.getByRole("rowheader").last()).toBeVisible();
+  await expect(
+    preview.getByRole("button", { name: "Vue expert" }),
+  ).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
   const select = preview.getByLabel("Impression clinique", { exact: true });
   expect(
     await select.evaluate((n) => parseFloat(getComputedStyle(n).fontSize)),

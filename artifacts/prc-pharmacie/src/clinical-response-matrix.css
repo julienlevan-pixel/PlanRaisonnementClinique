@@ -1,0 +1,256 @@
+.clinical-response-matrix .prc-response-table caption {
+  padding: 7px 10px;
+}
+
+.matrix-print-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  float: inline-end;
+  margin-inline-start: 8px;
+  padding: 6px;
+  border: 0;
+  background: transparent;
+  color: var(--palette-action);
+  font: inherit;
+  cursor: pointer;
+}
+
+.matrix-print-button:hover {
+  text-decoration: underline;
+}
+
+.clinical-response-matrix .prc-response-table :is(th, td) {
+  padding: 5px 8px;
+  vertical-align: middle;
+}
+
+.clinical-response-matrix .prc-response-table thead th {
+  width: 29%;
+  vertical-align: top;
+}
+
+.clinical-response-matrix .prc-response-table thead th:first-child {
+  width: 42%;
+}
+
+.clinical-response-matrix .prc-response-table .clinical-response-observation {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr);
+  gap: 7px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.clinical-response-number {
+  color: var(--palette-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.clinical-response-matrix .matrix-signs {
+  gap: 4px;
+}
+
+.clinical-response-matrix .sign-choice {
+  flex-direction: row;
+  justify-content: center;
+  min-width: 0;
+  min-height: 34px;
+  padding: 3px 7px;
+  line-height: 1.15;
+}
+
+.clinical-response-matrix .sign-choice span {
+  font-size: 11px;
+}
+
+.clinical-response-matrix .sign-choice.active::after {
+  position: static;
+}
+
+.clinical-response-matrix .matrix-counter {
+  margin-bottom: 4px;
+}
+
+.clinical-response-matrix .diagnostic-select {
+  gap: 2px;
+  padding: 4px 8px;
+}
+
+.clinical-response-matrix .diagnostic-select > svg {
+  right: 8px;
+  bottom: 9px;
+}
+
+.clinical-response-matrix .expert-points {
+  gap: 2px;
+  margin-top: 4px;
+}
+
+.clinical-response-matrix .importance-buttons {
+  margin-top: 2px;
+}
+
+.matrix-print-impression,
+.matrix-print-importance {
+  display: none;
+}
+
+@media screen and (max-width: 700px) {
+  .clinical-response-matrix .prc-response-table :is(th, td) {
+    padding: 4px 5px;
+  }
+
+  .clinical-response-matrix.responsive-impression-matrix
+    .prc-response-table
+    thead
+    th:first-child {
+    width: 52%;
+  }
+
+  .clinical-response-matrix.responsive-impression-matrix
+    .prc-response-table
+    thead
+    th[data-impression] {
+    width: 48%;
+  }
+
+  .clinical-response-matrix .sign-choice {
+    min-height: 48px;
+  }
+
+  .matrix-print-button {
+    float: none;
+    margin-inline-start: 0;
+  }
+}
+
+@page clinical-response {
+  size: letter portrait;
+  margin: 0.45in;
+}
+
+@media print {
+  /* Keep the path to the visible table and remove the surrounding interface. */
+  body:has(.clinical-response-matrix:not(details:not([open]) *)),
+  body :has(.clinical-response-matrix:not(details:not([open]) *)) {
+    display: block;
+    width: auto;
+    max-width: none;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    border: 0;
+    background: none;
+    animation: none;
+  }
+
+  :is(body, body *):has(.clinical-response-matrix:not(details:not([open]) *))
+    > :not(
+      .clinical-response-matrix,
+      :has(.clinical-response-matrix:not(details:not([open]) *))
+    ) {
+    display: none;
+  }
+
+  .clinical-response-matrix {
+    page: clinical-response;
+    max-height: none;
+    overflow: visible;
+    margin: 0;
+    border: 0;
+    color: #111;
+  }
+
+  .clinical-response-matrix .prc-response-table {
+    min-width: 0;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+    line-height: 1.2;
+  }
+
+  .clinical-response-matrix .prc-response-table caption {
+    padding: 0 0 5pt;
+    font-size: 10pt;
+  }
+
+  .clinical-response-matrix .prc-response-table tr {
+    break-inside: avoid;
+  }
+
+  body .clinical-response-matrix .prc-response-table [data-impression] {
+    display: table-cell;
+  }
+
+  .clinical-response-matrix .prc-response-table :is(th, td) {
+    padding: 2pt 3pt;
+    border: 0.5pt solid #aaa;
+    background: #fff;
+    box-shadow: none;
+  }
+
+  .clinical-response-matrix .prc-response-table thead th {
+    position: static;
+    width: 27%;
+  }
+
+  .clinical-response-matrix .prc-response-table thead th:first-child {
+    width: 46%;
+  }
+
+  .clinical-response-matrix .matrix-counter {
+    font-size: 9pt;
+  }
+
+  .clinical-response-matrix :is(.matrix-print-button, .diagnostic-select) {
+    display: none;
+  }
+
+  .clinical-response-matrix .matrix-print-impression {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+
+  .clinical-response-matrix .matrix-signs {
+    flex-wrap: nowrap;
+  }
+
+  .clinical-response-matrix .sign-choice {
+    width: auto;
+    min-height: 0;
+    padding: 1pt 3pt;
+    color: #111;
+    border-color: #aaa;
+    background: #fff;
+    font-size: 8pt;
+  }
+
+  .clinical-response-matrix .sign-choice span,
+  .clinical-response-matrix .sign-choice.active::after {
+    font-size: 8pt;
+  }
+
+  .clinical-response-matrix .prc-response-table .clinical-response-observation {
+    line-height: 1.25;
+  }
+
+  .clinical-response-matrix .expert-points {
+    display: block;
+    margin-top: 2pt;
+    font-size: 8pt;
+  }
+
+  .clinical-response-matrix .expert-points > :not(.matrix-print-importance) {
+    display: none;
+  }
+
+  .clinical-response-matrix .matrix-print-importance {
+    display: block;
+  }
+}

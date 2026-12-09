@@ -67,14 +67,11 @@ export function CasePresentation({
       {!!data.observations?.length && (
         <div className="session-observations">
           <h3>Données cliniques</h3>
-          <ul>
+          <ol>
             {data.observations.map((row) => (
-              <li key={row.id}>
-                <small>{row.category || "Autre"}</small>
-                <span>{row.text}</span>
-              </li>
+              <li key={row.id}>{row.text}</li>
             ))}
-          </ul>
+          </ol>
         </div>
       )}
     </section>

@@ -26,6 +26,7 @@ import "./index.css";
 import "./participant-matrix.css";
 import "./app-palette.css";
 import "./app-design.css";
+import "./clinical-response-matrix.css";
 function Router() {
   const actions = useActions();
   return (

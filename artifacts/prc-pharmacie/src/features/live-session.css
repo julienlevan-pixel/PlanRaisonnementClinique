@@ -72,20 +72,17 @@
   line-height: 1.7;
   white-space: pre-wrap;
 }
-.session-observations ul {
-  list-style: none;
-  padding: 0;
+.session-observations ol {
+  padding-inline-start: 1.75em;
 }
 .session-observations li {
-  display: grid;
-  grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
-  gap: 16px;
-  padding: 14px 0;
+  padding: 6px 0;
   border-top: 1px solid hsl(var(--border));
-  line-height: 1.6;
+  line-height: 1.5;
 }
-.session-observations small {
+.session-observations li::marker {
   color: hsl(var(--muted-foreground));
+  font-variant-numeric: tabular-nums;
 }
 .projection-page .session-scenario {
   font-size: clamp(22px, 2.8vw, 34px);
@@ -110,10 +107,6 @@
 @media (max-width: 600px) {
   .session-waiting {
     padding: 20px;
-  }
-  .session-observations li {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 4px;
   }
 }
 .synchronous-cockpit {
