@@ -1,0 +1,131 @@
+.dashboard-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 24px;
+}
+
+.dashboard-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.dashboard-list header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--palette-border);
+}
+
+.dashboard-list header h2 {
+  margin: 0;
+}
+
+.dashboard-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-list li + li {
+  border-top: 1px solid var(--palette-border);
+}
+
+.dashboard-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 9px 3px;
+  color: var(--palette-ink);
+  text-decoration: none;
+}
+
+.dashboard-row:hover {
+  background: var(--palette-soft);
+}
+
+.dashboard-row-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--palette-action);
+  background: var(--palette-accent);
+}
+
+.dashboard-row-title {
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+
+.dashboard-row time,
+.dashboard-empty {
+  color: var(--palette-muted);
+}
+
+.dashboard-row time {
+  font-size: 0.85rem;
+}
+
+.dashboard-row-status {
+  max-width: 10rem;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--palette-muted);
+  background: var(--palette-soft);
+  font-size: 0.8rem;
+}
+
+.dashboard-row-status[data-highlighted="true"] {
+  color: var(--palette-action);
+  background: var(--palette-selected);
+}
+
+.dashboard-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  border-top: 1px solid var(--palette-border);
+  padding-top: 13px;
+  color: var(--palette-action);
+  font-weight: 600;
+}
+
+.dashboard-list ul:has(+ .dashboard-all) {
+  padding-bottom: 12px;
+}
+
+.dashboard-empty {
+  margin: 16px 0;
+}
+
+@media (max-width: 1120px) {
+  .dashboard-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 460px) {
+  .dashboard-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .dashboard-row-status {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .dashboard-row > svg {
+    grid-column: 3;
+    grid-row: 1 / 3;
+  }
+}

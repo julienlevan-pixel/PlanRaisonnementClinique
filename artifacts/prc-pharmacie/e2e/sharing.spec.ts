@@ -40,36 +40,6 @@ async function authenticated(page: Page) {
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({ json: { user: teacher } }),
   );
-  await page.route("**/api/workspace/summary", (route) =>
-    route.fulfill({
-      json: {
-        prcCount: 1,
-        activeLaunchCount: 1,
-        participantCount: 3,
-        submissionCount: 2,
-        activeLaunches: [
-          {
-            id: "open",
-            name: "Séance ouverte",
-            role: "students",
-            createdAt: "2026-01-01",
-            participantCount: 3,
-            submissionCount: 2,
-          },
-        ],
-        recentLaunches: [
-          {
-            id: "recent",
-            name: "Ancienne séance",
-            role: "panel",
-            createdAt: "2026-01-01",
-            participantCount: 2,
-            submissionCount: 2,
-          },
-        ],
-      },
-    }),
-  );
 }
 
 test("overview follows sessions while Mes PRC opens a separate searchable library", async ({
@@ -79,8 +49,55 @@ test("overview follows sessions while Mes PRC opens a separate searchable librar
   await page.route("**/api/prcs?*", (route) =>
     route.fulfill({ json: [fixture()] }),
   );
+  const sessions = Array.from({ length: 6 }, (_, i) => ({
+    id: `session-${i}`,
+    name: i === 5 ? "Séance ouverte" : `Séance terminée ${i + 1}`,
+    status: i === 5 ? "open" : "finished",
+    created_at: `2026-01-0${6 - i}T12:00:00Z`,
+  }));
+  await page.route("**/api/teaching-sessions", (route) =>
+    route.fulfill({ json: sessions }),
+  );
   await page.goto("/");
-  await expect(page.getByText("Séance ouverte", { exact: true })).toBeVisible();
+  const sessionList = page.getByRole("region", { name: "Mes séances" });
+  const caseList = page.getByRole("region", { name: "Mes cas" });
+  await expect(sessionList.getByRole("listitem")).toHaveCount(5);
+  await expect(sessionList.getByRole("listitem").first()).toContainText(
+    "Séance ouverte",
+  );
+  await expect(
+    sessionList.getByRole("link", { name: /Séance ouverte/ }),
+  ).toHaveAttribute("href", "/seances/session-5");
+  await expect(
+    sessionList.getByRole("link", { name: "Voir toutes mes séances" }),
+  ).toHaveAttribute("href", "/seances");
+  await expect(
+    caseList.getByRole("link", { name: /Cas partagé/ }),
+  ).toHaveAttribute("href", `/prc/${id}`);
+  await expect(
+    caseList.getByRole("link", { name: "Nouveau PRC" }),
+  ).toHaveAttribute("href", "/prcs?new=1");
+  await expect(
+    page.getByRole("region", { name: "Parcours du professeur" }),
+  ).toHaveCount(0);
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  const sessionBox = await sessionList.boundingBox();
+  const caseBox = await caseList.boundingBox();
+  expect(caseBox!.y).toBeGreaterThan(sessionBox!.y + sessionBox!.height);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  );
+  await page.getByRole("button", { name: "Ouvrir le menu" }).click();
+  await page.getByRole("link", { name: "Comment faire un PRC ?" }).click();
+  await expect(page).toHaveURL("/guide");
+  await expect(
+    page
+      .getByRole("list", { name: "Étapes de préparation" })
+      .getByRole("listitem"),
+  ).toHaveCount(4);
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   await expect(
     page.getByRole("textbox", { name: "Rechercher un PRC", exact: true }),
   ).toHaveCount(0);
@@ -96,7 +113,7 @@ test("overview follows sessions while Mes PRC opens a separate searchable librar
     page.getByRole("textbox", { name: "Rechercher un PRC", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Activités récentes", exact: true }),
+    page.getByRole("heading", { name: "Mes séances", exact: true }),
   ).toHaveCount(0);
   await page.getByRole("link", { name: "Vue d’ensemble", exact: true }).click();
   await expect(page).toHaveURL("/");

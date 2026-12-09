@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "wouter";
+import type { AppActions } from "../app/actions";
+import { AuthenticatedPage, SectionTitle } from "../app/ui";
 import type { Workflow } from "./library-model";
 import "./professor-journey.css";
 
@@ -85,15 +87,18 @@ export function ProfessorJourney({
     </section>
   );
 }
-export function ProfessorOverview() {
+export function ProfessorGuide({ actions }: { actions: AppActions }) {
   return (
-    <ProfessorJourney>
-      <Link className="btn btn-outline" href="/prcs">
-        Préparer ou reprendre un PRC
-      </Link>
-      <Link className="btn btn-primary" href="/seances?new=1">
-        Organiser une séance avec plusieurs cas
-      </Link>
-    </ProfessorJourney>
+    <AuthenticatedPage actions={actions}>
+      <SectionTitle title="Comment faire un PRC ?" />
+      <ProfessorJourney>
+        <Link className="btn btn-outline" href="/prcs">
+          Préparer ou reprendre un PRC
+        </Link>
+        <Link className="btn btn-primary" href="/seances?new=1">
+          Organiser une séance avec plusieurs cas
+        </Link>
+      </ProfessorJourney>
+    </AuthenticatedPage>
   );
 }

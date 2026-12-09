@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Activity,
   ArrowRight,
-  BookOpen,
-  Check,
   ChevronDown,
   Copy,
   FlaskConical,
@@ -14,16 +11,13 @@ import {
   ShieldCheck,
   Brain,
   Trash2,
-  Users,
 } from "lucide-react";
 import { Link, Redirect, useLocation } from "wouter";
 import { normalizeAccessCode } from "@workspace/prc-backend/access-code";
 import { ResumeParticipation } from "./ParticipantAccess";
 import {
   getGetCurrentUserQueryKey,
-  getGetWorkspaceSummaryQueryKey,
   useGetCurrentUser,
-  useGetWorkspaceSummary,
 } from "@workspace/api-client-react";
 import type { AppActions } from "../app/actions";
 import { api } from "../app/api";
@@ -33,15 +27,15 @@ import {
   ErrorBox,
   Input,
   Loading,
-  Metric,
   SectionTitle,
   Shell,
 } from "../app/ui";
 import { dateLabel, getError } from "../app/utils";
 import { PasswordNotice } from "./Auth";
-import { ProfessorOverview } from "./ProfessorJourney";
+import { Dashboard } from "./Dashboard";
 import { CasePreview } from "./CasePreview";
 import {
+  usePrcLibrary,
   workflowLabel,
   type CasePreviewData,
   type PrcSummary,
@@ -67,12 +61,6 @@ export function Home({
   });
   const user = current.isError ? undefined : current.data?.user;
   const canWork = !!user && !user.mustChangePassword;
-  const summary = useGetWorkspaceSummary({
-    query: {
-      queryKey: getGetWorkspaceSummaryQueryKey(),
-      enabled: canWork && view === "dashboard",
-    },
-  });
   const [search, setSearch] = useState("");
   const [querySearch, setQuerySearch] = useState("");
   const [archived, setArchived] = useState(false);
@@ -96,14 +84,11 @@ export function Home({
     const timer = window.setTimeout(() => setQuerySearch(search.trim()), 250);
     return () => window.clearTimeout(timer);
   }, [search]);
-  const prcs = useQuery({
-    queryKey: ["library", querySearch, archived],
-    queryFn: () =>
-      api<PrcSummary[]>(
-        `/api/prcs?q=${encodeURIComponent(querySearch)}${archived ? "&archived=true" : ""}`,
-      ),
-    enabled: canWork && view === "library",
-  });
+  const prcs = usePrcLibrary(
+    querySearch,
+    archived,
+    canWork && view === "library",
+  );
   const publicDemo = useQuery({
     queryKey: ["public-demo-case"],
     queryFn: () => api<CasePreviewData>("/api/demo-case"),
@@ -167,7 +152,6 @@ export function Home({
         cache.removeQueries({ queryKey: ["prc-sharing", command.id] });
       }
       cache.invalidateQueries({ queryKey: ["library"] });
-      cache.invalidateQueries({ queryKey: getGetWorkspaceSummaryQueryKey() });
       if (command.kind === "demo") navigate(`/prc/${result.prcId}`);
       if (command.kind === "duplicate") navigate(`/prc/${result.id}`);
       if (command.kind === "launch") navigate(`/activity/${result.id}`);
@@ -363,27 +347,25 @@ export function Home({
     <Shell user={user} actions={actions}>
       {user.mustChangePassword && <PasswordNotice actions={actions} />}
       <SectionTitle
-        eyebrow={view === "library" ? "BIBLIOTHÈQUE" : "TABLEAU DE BORD"}
+        eyebrow={view === "library" ? "BIBLIOTHÈQUE" : undefined}
         title={view === "library" ? "Mes PRC" : `Bonjour, ${user.username}`}
         aside={
-          <Btn
-            disabled={!canWork}
-            onClick={() =>
-              view === "library"
-                ? setCreateOpen((value) => !value)
-                : navigate("/prcs?new=1")
-            }
-          >
-            <Plus size={16} /> Nouveau PRC
-          </Btn>
+          view === "library" && (
+            <Btn
+              disabled={!canWork}
+              onClick={() => setCreateOpen((value) => !value)}
+            >
+              <Plus size={16} /> Nouveau PRC
+            </Btn>
+          )
         }
       />
-      {canWork && view === "dashboard" && <ProfessorOverview />}
-      <p className="intro-copy">
-        {view === "library"
-          ? "Vos cas et ceux partagés avec vous. Préparez le contenu, collaborez et retrouvez les versions conservées."
-          : "Suivez vos séances, les participations et les activités récentes."}
-      </p>
+      {view === "library" && (
+        <p className="intro-copy">
+          Vos cas et ceux partagés avec vous. Préparez le contenu, collaborez et
+          retrouvez les versions conservées.
+        </p>
+      )}
       {error && (
         <div className="form-error" role="alert">
           {error}
@@ -638,130 +620,31 @@ export function Home({
             </section>
           </>
         ) : (
-          <>
-            <div className="metric-strip">
-              <Metric
-                label="PRC accessibles"
-                value={summary.data?.prcCount}
-                icon={<BookOpen size={18} />}
-              />
-              <Metric
-                label="Activités ouvertes"
-                value={summary.data?.activeLaunchCount}
-                icon={<Activity size={18} />}
-              />
-              <Metric
-                label="Participants"
-                value={summary.data?.participantCount}
-                icon={<Users size={18} />}
-              />
-              <Metric
-                label="Copies soumises"
-                value={summary.data?.submissionCount}
-                icon={<Check size={18} />}
-              />
-            </div>
-            <section className="workspace-library-link panel-card">
-              <div>
-                <h2>Préparer et retrouver vos cas</h2>
-                <p>
-                  Votre bibliothèque réunit vos PRC et les cas partagés avec
-                  vous.
-                </p>
-              </div>
-              <Link href="/prcs" className="btn btn-outline">
-                Ouvrir Mes PRC <ArrowRight size={16} />
-              </Link>
-            </section>
-            {summary.isLoading ? (
-              <Loading />
-            ) : summary.isError ? (
-              <ErrorBox
-                message="Le suivi n’a pas pu être chargé."
-                retry={() => summary.refetch()}
-              />
-            ) : (
-              <div className="dashboard-grid">
-                <section className="panel-card recent-panel">
-                  <h2>Activités en cours</h2>
-                  <WorkspaceLaunches
-                    launches={summary.data?.activeLaunches ?? []}
-                    empty="Aucune activité ouverte"
-                  />
-                </section>
-                <section className="panel-card recent-panel">
-                  <h2>Activités récentes</h2>
-                  <WorkspaceLaunches
-                    launches={summary.data?.recentLaunches ?? []}
-                    empty="Aucune activité récente"
-                  />
-                </section>
-              </div>
-            )}
-          </>
+          <Dashboard />
         ))}
-      <section className="join-band">
-        <KeyRound size={22} />
-        <div>
-          <b>Rejoindre une activité</b>
-          <p>Un code correspond à un seul lancement.</p>
-        </div>
-        <form onSubmit={join}>
-          <input
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            aria-label="Code d’accès"
-            placeholder="Code d’accès"
-          />
-          <button type="submit" aria-label="Rejoindre">
-            <ArrowRight size={18} />
-          </button>
-        </form>
-      </section>
-      <ResumeParticipation />
+      {view === "library" && (
+        <>
+          <section className="join-band">
+            <KeyRound size={22} />
+            <div>
+              <b>Rejoindre une activité</b>
+              <p>Un code correspond à un seul lancement.</p>
+            </div>
+            <form onSubmit={join}>
+              <input
+                value={code}
+                onChange={(event) => setCode(event.target.value)}
+                aria-label="Code d’accès"
+                placeholder="Code d’accès"
+              />
+              <button type="submit" aria-label="Rejoindre">
+                <ArrowRight size={18} />
+              </button>
+            </form>
+          </section>
+          <ResumeParticipation />
+        </>
+      )}
     </Shell>
-  );
-}
-
-function WorkspaceLaunches({
-  launches,
-  empty,
-}: {
-  launches: Array<{
-    id: string;
-    name: string;
-    role: string;
-    createdAt: string;
-    submissionCount: number;
-    participantCount: number;
-  }>;
-  empty: string;
-}) {
-  return launches.length ? (
-    <div className="launch-list">
-      {launches.map((launch) => (
-        <Link
-          href={`/activity/${launch.id}`}
-          className="launch-row"
-          key={launch.id}
-        >
-          <span className="launch-glyph">
-            <Activity size={17} />
-          </span>
-          <span>
-            <b>{launch.name}</b>
-            <small>
-              {launch.role === "panel" ? "Panel" : "Étudiants"} ·{" "}
-              {dateLabel(launch.createdAt)}
-            </small>
-          </span>
-          <span className="launch-count">
-            {launch.submissionCount}/{launch.participantCount}
-          </span>
-        </Link>
-      ))}
-    </div>
-  ) : (
-    <p className="intro-copy">{empty}</p>
   );
 }

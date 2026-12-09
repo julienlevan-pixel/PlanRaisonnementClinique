@@ -79,7 +79,7 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
     await test.step('teacher changes the initial password and creates a real twenty-observation PRC', async () => {
       await login(teacher, teacherName, teacherInitial);
       await changeInitialPassword(teacher, teacherInitial, teacherPassword);
-      await teacher.getByRole('button', { name: 'Nouveau PRC', exact: true }).first().click();
+      await teacher.getByRole('link', { name: 'Nouveau PRC', exact: true }).click();
       await teacher.getByLabel('Nom du PRC', { exact: true }).fill('Circuit navigateur — données fictives');
       await teacher.getByRole('button', { name: 'Créer le brouillon', exact: true }).click();
       await expect(teacher).toHaveURL(/\/prc\/[0-9a-f-]+$/);
@@ -335,7 +335,8 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       expect((await seed.request.post('/api/participant/submit',{headers:{origin:baseURL!},data:{}})).ok()).toBe(true);
       for(const [action,data] of [['close',{}],['reference/generate',{minimumPanelSize:1}],['reference/validate',{explanation:'Corrigé fictif actualisé'}]] as const)
         expect((await teacher.request.post(`/api/launches/${panel.id}/${action}`,{headers:{origin:baseURL!},data})).ok()).toBe(true);
-      await teacher.goto('/seances?new=1');
+      await teacher.getByRole('link', { name: 'Vue d’ensemble', exact: true }).click();
+      await teacher.getByRole('link', { name: 'Nouvelle séance', exact: true }).click();
       const builder=teacher.getByRole('form',{name:'Créer une séance',exact:true});
       await builder.getByLabel('Nom de la séance',{exact:true}).fill('Atelier multi-cas navigateur');
       await builder.getByRole('checkbox',{name:/Circuit navigateur/}).check();
@@ -345,6 +346,10 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       await builder.getByRole('button',{name:'Créer la séance (2 cas)',exact:true}).click();
       await expect(teacher).toHaveURL(/\/seances\/[0-9a-f-]+$/);
       const lessonPath=new URL(teacher.url()).pathname;
+      await teacher.getByRole('link', { name: 'Vue d’ensemble', exact: true }).click();
+      await teacher.getByRole('region', { name: 'Mes séances', exact: true })
+        .getByRole('link', { name: /Atelier multi-cas navigateur/ }).click();
+      await expect(teacher).toHaveURL(lessonPath);
       const learner=await page();
       const join=teacher.locator('.access-card a[href*="/join/"]');
       await expect(join).toBeVisible();

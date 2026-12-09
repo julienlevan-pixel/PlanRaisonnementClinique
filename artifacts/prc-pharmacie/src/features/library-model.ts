@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "../app/api";
+
 export interface Workflow {
   step: 'prepare' | 'panel' | 'reference' | 'students';
   missing: string[];
@@ -19,6 +22,17 @@ export interface PrcSummary {
   archived: boolean;
   isDemo: boolean;
   workflow?: Workflow;
+}
+
+export function usePrcLibrary(search = "", archived = false, enabled = true) {
+  return useQuery({
+    queryKey: ["library", search, archived],
+    queryFn: () =>
+      api<PrcSummary[]>(
+        `/api/prcs?q=${encodeURIComponent(search)}${archived ? "&archived=true" : ""}`,
+      ),
+    enabled,
+  });
 }
 
 export interface Observation {
