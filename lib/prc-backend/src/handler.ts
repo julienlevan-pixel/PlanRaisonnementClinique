@@ -30,7 +30,7 @@ import {
   type Choice,
   type PanelDistribution,
 } from "./scoring.js";
-import { demoCase } from "./demo-case.js";
+import { demoCase, publicDemoScenario } from "./demo-case.js";
 import { ensureTeacherDemo, DemoSetupError } from "./demo.js";
 import { deploymentDatabaseError } from "./deployment.js";
 import { buildStudentReview, type DeliveryMode } from "./student-review.js";
@@ -2204,7 +2204,8 @@ async function handle(request: Request): Promise<Response> {
 
   if (method === "GET" && path.endsWith("/healthz"))
     return send({ status: "ok" });
-  if (method === "GET" && path === "/api/demo-case") return send(demoCase);
+  if (method === "GET" && path === "/api/demo-case")
+    return send({ ...demoCase, scenario: publicDemoScenario });
   if (method === "GET" && path === "/api/participant/resume") {
     const participant = await getPrincipal(request);
     if (participant?.kind !== "participant") return send({ available: false });

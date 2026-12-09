@@ -831,6 +831,22 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
   await t.test("Toux demo is complete, idempotent, computed and isolated by teacher", async () => {
     const fixture = await anonymous.call("/demo-case");
     assert.equal(fixture.observations.length, 20);
+    assert.doesNotMatch(fixture.scenario, /fictif|démonstration|\n/i);
+    for (const clinicalDetail of [
+      "toux sèche persistante depuis huit semaines", "hypertension depuis trois mois",
+      "trois semaines après l’introduction", "pas de toux chronique auparavant",
+      "après les repas et en position couchée", "nocturnes sans réveil par suffocation",
+      "brûlures d’estomac", "environ deux fois par semaine",
+      "rhinorrhée claire et des éternuements plus marqués au printemps",
+      "écoulement dans l’arrière-gorge", "se racle souvent la gorge le jour",
+      "rhinite allergique", "jamais reçu de diagnostic d’asthme",
+      "ne fume pas", "aucune exposition professionnelle respiratoire",
+      "ni fièvre, ni frissons", "ni hémoptysie, ni perte de poids involontaire",
+      "aucun sifflement", "essoufflement à l’effort habituel ni nouvelle limitation",
+      "ni râles ni sibilances", "36,7 °C et sa saturation de 98 % à l’air ambiant",
+      "radiographie pulmonaire récente ne montre aucune anomalie aiguë",
+      "bref essai de bronchodilatateur prescrit n’a pas apporté d’amélioration nette",
+    ]) assert.ok(fixture.scenario.includes(clinicalDetail), clinicalDetail);
     const finishDemo = async (session: InstanceType<typeof Session>, fresh = false) => {
       let previous = fresh ? 0 : null;
       for (let attempt = 0; attempt < 20; attempt++) {

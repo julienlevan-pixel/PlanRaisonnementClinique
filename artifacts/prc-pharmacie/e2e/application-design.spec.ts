@@ -143,7 +143,7 @@ for (const sample of [
   });
 }
 
-test("the same readable preview preserves selections and expert importance at 320 pixels", async ({
+test("the public preview preserves selections and prints both impressions at 320 pixels", async ({
   page,
 }, testInfo) => {
   await page.route("**/api/auth/me", (r) =>
@@ -165,13 +165,9 @@ test("the same readable preview preserves selections and expert importance at 32
     exact: true,
   });
   await preview
-    .getByRole("button", { name: "Vue expert", exact: true })
-    .click();
-  await preview
     .getByLabel("Impression clinique", { exact: true })
     .selectOption("a");
   await preview.getByTestId("choice-main-positive-o0").click();
-  await preview.getByRole("radio", { name: /^3/ }).click();
   await preview
     .getByRole("button", { name: "Alternative · 0/5", exact: true })
     .click();
@@ -182,8 +178,8 @@ test("the same readable preview preserves selections and expert importance at 32
   await preview
     .getByRole("button", { name: "Principale · 1/5", exact: true })
     .click();
-  await expect(preview.getByRole("radio", { name: /^3/ })).toHaveAttribute(
-    "aria-checked",
+  await expect(preview.getByTestId("choice-main-positive-o0")).toHaveAttribute(
+    "aria-pressed",
     "true",
   );
   const matrix = preview.getByRole("region", {
@@ -201,7 +197,7 @@ test("the same readable preview preserves selections and expert importance at 32
   ).toBeVisible();
   await expect(matrix.getByRole("rowheader").last()).toBeVisible();
   await expect(
-    preview.getByRole("button", { name: "Vue expert" }),
+    preview.getByRole("button", { name: "Imprimer le tableau" }),
   ).toBeHidden();
   await page.emulateMedia({ media: "screen" });
   const select = preview.getByLabel("Impression clinique", { exact: true });
@@ -219,7 +215,7 @@ test("the same readable preview preserves selections and expert importance at 32
     ),
   ).toBe(true);
   await preview.screenshot({
-    path: testInfo.outputPath("expert-table-mobile.png"),
+    path: testInfo.outputPath("student-table-mobile.png"),
     animations: "disabled",
   });
 });

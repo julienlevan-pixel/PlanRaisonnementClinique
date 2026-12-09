@@ -28,13 +28,17 @@ export function CasePreview({
   data,
   title = "Aperçu du questionnaire",
   initialRole = "students",
+  publicExample = false,
 }: {
   data: CasePreviewData;
   title?: string;
   initialRole?: PreviewRole;
+  publicExample?: boolean;
 }) {
   const idPrefix = `preview-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-  const [role, setRole] = useState<PreviewRole>(initialRole);
+  const [role, setRole] = useState<PreviewRole>(
+    publicExample ? "students" : initialRole,
+  );
   const [copies, setCopies] = useState<Record<PreviewRole, PreviewCopy>>(
     () => ({
       students: emptyCopy(),
@@ -79,47 +83,62 @@ export function CasePreview({
   };
   return (
     <section className="case-preview" aria-label={title}>
-      <header>
-        <div className="eyebrow">
-          {data.demonstrationLabel || "APERÇU LOCAL"}
-        </div>
-        <h2>{title}</h2>
-        <p>{data.name || "PRC sans nom"}</p>
-      </header>
+      {!publicExample && (
+        <header>
+          <div className="eyebrow">
+            {data.demonstrationLabel || "APERÇU LOCAL"}
+          </div>
+          <h2>{title}</h2>
+          <p>{data.name || "PRC sans nom"}</p>
+        </header>
+      )}
       <p className="preview-scenario">
         {data.scenario || "Le scénario du cas apparaîtra ici."}
       </p>
-      <p className="body-copy">{data.instructions}</p>
-      <p className="preview-local-note">
-        Vous pouvez essayer le tableau. Ces choix restent dans cette page :
-        aucune copie et aucun score ne sont créés. Les essais étudiant et expert
-        sont conservés séparément tant que cet aperçu reste ouvert.
-      </p>
-      <div
-        className="preview-role-switch"
-        role="group"
-        aria-label="Choisir la vue du questionnaire"
-      >
-        <span>Essayer le questionnaire :</span>
-        {(["students", "panel"] as const).map((value) => (
-          <button
-            key={value}
-            type="button"
-            aria-pressed={role === value}
-            aria-controls={`${idPrefix}-questionnaire`}
-            onClick={() => {
-              setRole(value);
-              scrollMatrix();
-            }}
+      {!publicExample && (
+        <>
+          <p className="body-copy">{data.instructions}</p>
+          <p className="preview-local-note">
+            Vous pouvez essayer le tableau. Ces choix restent dans cette page :
+            aucune copie et aucun score ne sont créés. Les essais étudiant et
+            expert sont conservés séparément tant que cet aperçu reste ouvert.
+          </p>
+          <div
+            className="preview-role-switch"
+            role="group"
+            aria-label="Choisir la vue du questionnaire"
           >
-            {value === "panel" ? "Vue expert" : "Vue étudiant"}
-          </button>
-        ))}
-      </div>
+            <span>Essayer le questionnaire :</span>
+            {(["students", "panel"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={role === value}
+                aria-controls={`${idPrefix}-questionnaire`}
+                onClick={() => {
+                  setRole(value);
+                  scrollMatrix();
+                }}
+              >
+                {value === "panel" ? "Vue expert" : "Vue étudiant"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       <div id={`${idPrefix}-questionnaire`}>
-        <ResponseSelectionInstructions expert={expert} exactFive />
+        {publicExample ? (
+          <p className="body-copy">
+            Pour chacune des deux impressions cliniques, retenez jusqu’à cinq
+            données qui la soutiennent (+) ou l’affaiblissent (−).
+          </p>
+        ) : (
+          <ResponseSelectionInstructions expert={expert} exactFive />
+        )}
         <div className="participant-response-tools">
-          <CaseQuickAccess data={data} />
+          <CaseQuickAccess
+            data={publicExample ? { ...data, instructions: undefined } : data}
+          />
           <span className="participant-response-progress">
             Principale : {copy.mainChoices.length}/5 · Alternative :{" "}
             {copy.alternativeChoices.length}/5
