@@ -49,6 +49,7 @@ export interface Teacher {
   role: TeacherRole;
   active: boolean;
   mustChangePassword: boolean;
+  hasTemporaryPassword?: boolean;
   createdAt: string;
 }
 
@@ -1481,6 +1482,10 @@ export interface PrcSharing {
 export interface CollaborationRemoved {
   removed: boolean;
 }
+
+export type RevealTeacherTemporaryPassword200 = {
+  password: string;
+};
 
 export type ListPrcsParams = {
 /**

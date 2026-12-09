@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Plus, KeyRound } from "lucide-react";
 import {
   getGetCurrentUserQueryKey,
   getListTeachersQueryKey,
+  revealTeacherTemporaryPassword,
   useGetCurrentUser,
   useListTeachers,
 } from "@workspace/api-client-react";
@@ -34,6 +35,13 @@ export function Admin({ actions }: { actions: AppActions }) {
   const [password, setPassword] = useState("");
   const [resetId, setResetId] = useState<string | null>(null);
   const [resetPassword, setResetPassword] = useState("");
+  const [revealed, setRevealed] = useState<{ id: string; password: string } | null>(null);
+  const [revealing, setRevealing] = useState(false);
+  useEffect(() => {
+    if (!revealed) return;
+    const timeout = window.setTimeout(() => setRevealed(null), 30_000);
+    return () => window.clearTimeout(timeout);
+  }, [revealed]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   if (current.data?.user.role !== "admin")
@@ -73,6 +81,7 @@ export function Admin({ actions }: { actions: AppActions }) {
     e.preventDefault();
     if (!resetId) return;
     clearMessage();
+    setRevealed(null);
     actions.updateTeacher.mutate(
       { teacherId: resetId, data: { password: resetPassword } },
       {
@@ -86,6 +95,20 @@ export function Admin({ actions }: { actions: AppActions }) {
         onError: (e) => setError(getError(e)),
       },
     );
+  };
+  const reveal = async (id: string) => {
+    clearMessage();
+    setRevealed(null);
+    setRevealing(true);
+    try {
+      const { password } = await revealTeacherTemporaryPassword(id);
+      setRevealed({ id, password });
+    } catch (e) {
+      setError(getError(e));
+      void teachers.refetch();
+    } finally {
+      setRevealing(false);
+    }
   };
   const selected = teachers.data?.find((t) => t.id === resetId);
   return (
@@ -156,7 +179,7 @@ export function Admin({ actions }: { actions: AppActions }) {
                 onChange={(e) => setResetPassword(e.target.value)}
                 required
               />
-              <Btn type="submit" disabled={actions.updateTeacher.isPending}>
+              <Btn type="submit" disabled={actions.updateTeacher.isPending || revealing}>
                 Confirmer la réinitialisation
               </Btn>{" "}
               <Btn
@@ -200,6 +223,24 @@ export function Admin({ actions }: { actions: AppActions }) {
                         : ""}
                     </small>
                   </span>
+                  {t.hasTemporaryPassword && t.mustChangePassword && (
+                    <>
+                      <Btn
+                        kind="outline"
+                        disabled={revealing || actions.updateTeacher.isPending}
+                        onClick={() =>
+                          revealed?.id === t.id ? setRevealed(null) : void reveal(t.id)
+                        }
+                      >
+                        {revealed?.id === t.id
+                          ? "Masquer le mot de passe provisoire"
+                          : "Afficher le mot de passe provisoire"}
+                      </Btn>
+                      {revealed?.id === t.id && (
+                        <code style={{ overflowWrap: "anywhere" }}>{revealed.password}</code>
+                      )}
+                    </>
+                  )}
                   <Status value={t.active ? "actif" : "suspendu"} />
                   {t.id === current.data?.user.id ? (
                     <small>Votre compte</small>
@@ -207,9 +248,10 @@ export function Admin({ actions }: { actions: AppActions }) {
                     <>
                       <Btn
                         kind="outline"
-                        disabled={actions.updateTeacher.isPending}
+                        disabled={actions.updateTeacher.isPending || revealing}
                         onClick={() => {
                           clearMessage();
+                          setRevealed(null);
                           setResetId(t.id);
                           setResetPassword("");
                         }}
@@ -218,9 +260,10 @@ export function Admin({ actions }: { actions: AppActions }) {
                       </Btn>
                       <Btn
                         kind={t.active ? "danger" : "outline"}
-                        disabled={actions.updateTeacher.isPending}
+                        disabled={actions.updateTeacher.isPending || revealing}
                         onClick={() => {
                           clearMessage();
+                          setRevealed(null);
                           actions.updateTeacher.mutate(
                             { teacherId: t.id, data: { active: !t.active } },
                             {

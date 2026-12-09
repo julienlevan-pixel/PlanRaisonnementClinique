@@ -139,6 +139,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Teacher"
+  /teachers/{teacherId}/temporary-password:
+    post:
+      operationId: revealTeacherTemporaryPassword
+      tags: [teachers]
+      parameters:
+        - in: path
+          name: teacherId
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Temporary password for a teacher who has yet to change it
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  password: { type: string }
+                required: [password]
   /workspace/summary:
     get:
       operationId: getWorkspaceSummary
@@ -1159,6 +1178,7 @@ components:
         role: { type: string, enum: [admin, teacher] }
         active: { type: boolean }
         mustChangePassword: { type: boolean }
+        hasTemporaryPassword: { type: boolean }
         createdAt: { type: string, format: date-time }
       required: [id, username, role, active, mustChangePassword, createdAt]
     TeacherInput:

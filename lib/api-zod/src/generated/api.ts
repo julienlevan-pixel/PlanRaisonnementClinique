@@ -24,6 +24,7 @@ export const GetCurrentUserResponse = zod.object({
   "role": zod.enum(['admin', 'teacher']),
   "active": zod.boolean(),
   "mustChangePassword": zod.boolean(),
+  "hasTemporaryPassword": zod.boolean().optional(),
   "createdAt": zod.coerce.date()
 }),
   "csrfToken": zod.string().nullable()
@@ -48,6 +49,7 @@ export const LoginResponse = zod.object({
   "role": zod.enum(['admin', 'teacher']),
   "active": zod.boolean(),
   "mustChangePassword": zod.boolean(),
+  "hasTemporaryPassword": zod.boolean().optional(),
   "createdAt": zod.coerce.date()
 }),
   "csrfToken": zod.string().nullable()
@@ -80,6 +82,7 @@ export const ListTeachersResponseItem = zod.object({
   "role": zod.enum(['admin', 'teacher']),
   "active": zod.boolean(),
   "mustChangePassword": zod.boolean(),
+  "hasTemporaryPassword": zod.boolean().optional(),
   "createdAt": zod.coerce.date()
 })
 export const ListTeachersResponse = zod.array(ListTeachersResponseItem)
@@ -104,6 +107,7 @@ export const CreateTeacherResponse = zod.object({
   "role": zod.enum(['admin', 'teacher']),
   "active": zod.boolean(),
   "mustChangePassword": zod.boolean(),
+  "hasTemporaryPassword": zod.boolean().optional(),
   "createdAt": zod.coerce.date()
 })
 
@@ -128,7 +132,17 @@ export const UpdateTeacherResponse = zod.object({
   "role": zod.enum(['admin', 'teacher']),
   "active": zod.boolean(),
   "mustChangePassword": zod.boolean(),
+  "hasTemporaryPassword": zod.boolean().optional(),
   "createdAt": zod.coerce.date()
+})
+
+
+export const RevealTeacherTemporaryPasswordParams = zod.object({
+  "teacherId": zod.coerce.string()
+})
+
+export const RevealTeacherTemporaryPasswordResponse = zod.object({
+  "password": zod.string()
 })
 
 

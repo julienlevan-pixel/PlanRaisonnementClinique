@@ -6,6 +6,8 @@ import {
   clearLoginLimit,
   createParticipantSession,
   createTeacherSession,
+  decryptTemporaryPassword,
+  encryptTemporaryPassword,
   enforceLoginLimit,
   expiredCookieHeader,
   getPrincipal,
@@ -2450,7 +2452,7 @@ async function handle(request: Request): Promise<Response> {
     try {
       await client.query("BEGIN");
       const found = await client.query(
-        "SELECT password_hash,active FROM prc_private.users WHERE id=$1 FOR UPDATE",
+        "SELECT password_hash,active,must_change_password FROM prc_private.users WHERE id=$1 FOR UPDATE",
         [principal.id],
       );
       const session = await client.query(
@@ -2461,8 +2463,10 @@ async function handle(request: Request): Promise<Response> {
         fail(401, "Cette session a été invalidée. Reconnectez-vous.");
       if (!(await verifyPassword(currentPassword, found.rows[0].password_hash)))
         fail(401, "Mot de passe actuel invalide.");
+      if (found.rows[0].must_change_password && newPassword === currentPassword)
+        fail(400, "Choisissez un mot de passe différent du mot de passe provisoire.");
       await client.query(
-        "UPDATE prc_private.users SET password_hash=$1,must_change_password=false WHERE id=$2",
+        "UPDATE prc_private.users SET password_hash=$1,must_change_password=false,temporary_password_ciphertext=NULL WHERE id=$2",
         [await passwordHash(newPassword), principal.id],
       );
       await client.query(
@@ -2482,7 +2486,8 @@ async function handle(request: Request): Promise<Response> {
   if (path === "/api/teachers" && method === "GET") {
     await requireTeacher(request, true);
     const result = await pool.query(
-      `SELECT id, username, role, active, must_change_password, created_at
+      `SELECT id, username, role, active, must_change_password, created_at,
+         (temporary_password_ciphertext IS NOT NULL) AS has_temporary_password
        FROM prc_private.users ORDER BY created_at`,
     );
     return send(
@@ -2493,6 +2498,7 @@ async function handle(request: Request): Promise<Response> {
         active: row.active,
         mustChangePassword: row.must_change_password,
         createdAt: row.created_at,
+        hasTemporaryPassword: row.has_temporary_password,
       })),
     );
   }
@@ -2509,10 +2515,10 @@ async function handle(request: Request): Promise<Response> {
       );
     }
     const result = await pool.query(
-      `INSERT INTO prc_private.users(id, username, role, password_hash, active, must_change_password)
-       VALUES ($1, $2, 'teacher', $3, true, true)
+      `INSERT INTO prc_private.users(id, username, role, password_hash, active, must_change_password, temporary_password_ciphertext)
+       VALUES ($1, $2, 'teacher', $3, true, true, $4)
        RETURNING id, username, role, active, must_change_password, created_at`,
-      [newId(), username, await passwordHash(password)],
+      [newId(), username, await passwordHash(password), encryptTemporaryPassword(password)],
     );
     const row = result.rows[0];
     return send(
@@ -2526,6 +2532,21 @@ async function handle(request: Request): Promise<Response> {
       },
       201,
     );
+  }
+
+  const temporaryPasswordMatch = match(/^\/api\/teachers\/([^/]+)\/temporary-password$/);
+  if (temporaryPasswordMatch && method === "POST") {
+    await requireTeacher(request, true);
+    const result = await pool.query(
+      `SELECT temporary_password_ciphertext FROM prc_private.users
+       WHERE id=$1 AND role='teacher' AND must_change_password
+         AND temporary_password_ciphertext IS NOT NULL`,
+      [segment(temporaryPasswordMatch[1])],
+    );
+    if (!result.rows[0]) fail(404, "Aucun mot de passe provisoire disponible.");
+    return send({
+      password: decryptTemporaryPassword(result.rows[0].temporary_password_ciphertext),
+    });
   }
 
   const teacherMatch = match(/^\/api\/teachers\/([^/]+)$/);
@@ -2549,6 +2570,8 @@ async function handle(request: Request): Promise<Response> {
       values.push(await passwordHash(password));
       updates.push(`password_hash = $${values.length}`);
       updates.push("must_change_password = true");
+      values.push(encryptTemporaryPassword(password));
+      updates.push(`temporary_password_ciphertext = CASE WHEN role = 'teacher' THEN $${values.length}::text END`);
     }
     if (!updates.length) fail(400, "Aucune modification à enregistrer.");
     values.push(teacherId);
