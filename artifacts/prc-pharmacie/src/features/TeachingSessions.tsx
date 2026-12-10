@@ -113,8 +113,8 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
   const [creating, setCreating] = useState(
     new URLSearchParams(window.location.search).get("new") === "1",
   );
+  const role = "students";
   const [name, setName] = useState(""),
-    [role, setRole] = useState<"students" | "panel">("students"),
     [ids, setIds] = useState<string[]>(() => {
       const id = new URLSearchParams(window.location.search).get("prcId");
       return id ? [id] : [];
@@ -234,21 +234,6 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
                 maxLength={160}
                 required
               />
-              <label className="field">
-                <span>Participants de la séance</span>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as typeof role)}
-                  disabled={create.isPending}
-                >
-                  <option value="students">
-                    Étudiants · correction guidée et bilan des notes
-                  </option>
-                  <option value="panel">
-                    Cliniciens experts · constitution des corrigés
-                  </option>
-                </select>
-              </label>
               {role === "students" && (
                 <>
                   <p>
@@ -279,9 +264,8 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
                 </>
               )}
               <p>
-                Choisissez jusqu’à 20 PRC. Pour les étudiants, chaque cas doit
-                disposer d’un corrigé validé. Les versions des cas et des
-                barèmes seront fixées à la création de la séance.
+                Vous pouvez choisir de 1 à 20 cas pour une même séance de plan
+                de raisonnement clinique avec l’application PRC.
               </p>
               {options.isPending ? (
                 <Loading />

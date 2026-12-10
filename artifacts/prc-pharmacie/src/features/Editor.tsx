@@ -74,7 +74,7 @@ const emptyForm = (): FormData => ({
   scenario: "",
   instructions:
     "Choisissez deux diagnostics distincts. Pour chaque impression clinique, retenez les données discriminantes et indiquez si elles sont en faveur (+) ou en défaveur (−). Panel : cinq données par impression clinique. Étudiants : de une à cinq.",
-  diagnostics: [],
+  diagnostics: ["", "", "", ""],
   observations: withBlankRows([]),
 });
 const fromDocument = (data: PrcDetail): FormData => ({
@@ -678,6 +678,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
                         ),
                       )
                     }
+                    placeholder={`Diagnostic ${index + 1}`}
                     aria-label={`Diagnostic ${index + 1}`}
                     data-testid={`input-diagnostic-${index}`}
                   />

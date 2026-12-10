@@ -84,13 +84,9 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       await teacher.getByLabel('Nom du PRC', { exact: true }).fill('Circuit navigateur — données fictives');
       await expect(teacher).toHaveURL('/prc/new');
       await teacher.getByRole('textbox', { name: 'Scénario clinique', exact: true }).fill('Cas technique fictif utilisé uniquement pour vérifier le parcours complet dans une base jetable.');
-      await teacher.getByRole('button', { name: 'Ajouter un diagnostic', exact: true }).click();
       await teacher.getByRole('textbox', { name: 'Diagnostic 1', exact: true }).fill('Hypothèse navigateur A');
-      await teacher.getByRole('button', { name: 'Ajouter un diagnostic', exact: true }).click();
       await teacher.getByRole('textbox', { name: 'Diagnostic 2', exact: true }).fill('Hypothèse navigateur B');
-      await teacher.getByRole('button', {name:'Ajouter un diagnostic'}).click();
       await teacher.getByLabel('Diagnostic 3',{exact:true}).fill('Hypothèse navigateur C');
-      await teacher.getByRole('button', {name:'Ajouter un diagnostic'}).click();
       await teacher.getByLabel('Diagnostic 4',{exact:true}).fill(' HYPOTHÈSE   navigateur C ');
       await expect(teacher.locator('#prc-diagnostics')).toContainText('3 renseignés');
       await teacher.getByRole('button',{name:'Enregistrer',exact:true}).click();
