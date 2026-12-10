@@ -169,33 +169,55 @@ test("editor and organization real PostgreSQL regression", async ({
       path: testInfo.outputPath("expert-situation-clinique.png"),
       fullPage: true,
     });
-    const answer = {
-      revision: 0,
-      mainDiagnosticId: doc.data.diagnostics[0].id,
-      alternativeDiagnosticId: doc.data.diagnostics[1].id,
-      mainChoices: doc.data.observations
-        .slice(0, 5)
-        .map((o: any) => ({ observationId: o.id, sign: "+", points: 1 })),
-      alternativeChoices: doc.data.observations
-        .slice(5, 10)
-        .map((o: any) => ({ observationId: o.id, sign: "-", points: 1 })),
-    };
-    expect(
-      (
-        await student.request.put("/api/participant/response", {
-          headers: { origin: baseURL },
-          data: answer,
-        })
-      ).ok(),
-    ).toBeTruthy();
-    expect(
-      (
-        await student.request.post("/api/participant/submit", {
-          headers: { origin: baseURL },
-          data: {},
-        })
-      ).ok(),
-    ).toBeTruthy();
+    await student
+      .getByRole("button", { name: "Transmettre", exact: true })
+      .click();
+    await expect(student.locator(".participant-validation")).toBeVisible();
+    await student
+      .getByLabel("Impression clinique", { exact: true })
+      .selectOption(doc.data.diagnostics[0].id);
+    await student
+      .getByLabel("Impression clinique alternative", { exact: true })
+      .selectOption(doc.data.diagnostics[1].id);
+    for (let i = 0; i < 5; i++) {
+      await student
+        .getByTestId("choice-main-positive-" + doc.data.observations[i].id)
+        .click();
+      await student
+        .getByTestId(
+          "choice-alternative-negative-" + doc.data.observations[i + 5].id,
+        )
+        .click();
+    }
+    for (const group of await student.getByRole("radiogroup").all())
+      await group.getByRole("radio", { name: /^1/ }).click();
+    await student
+      .getByRole("button", { name: "Transmettre", exact: true })
+      .click();
+    await expect(student).toHaveURL(new RegExp("/participant/results$"));
+    await expect(
+      student.getByText("Merci pour votre contribution.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      student.getByText(/Les experts ne reçoivent pas de note/),
+    ).toHaveCount(0);
+    await expect(
+      student.getByText(/Votre soumission définitive est enregistrée/),
+    ).toHaveCount(0);
+    await expect(
+      student.getByRole("dialog", {
+        name: "Vérifier ma réponse avant transmission",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await student.reload();
+    await expect(
+      student.getByText("Merci pour votre contribution.", { exact: true }),
+    ).toBeVisible();
+    const receipt = await (
+      await student.request.get("/api/participant/response")
+    ).json();
+    expect(receipt.response.state).toBe("submitted");
     for (const [route, data] of [
       ["close", {}],
       ["reference/generate", { minimumPanelSize: 1 }],
@@ -261,6 +283,37 @@ test("editor and organization real PostgreSQL regression", async ({
     ).toBeVisible({ timeout: 12000 });
     await expect(
       learner.getByText(/orientent vers un autre diagnostic/).first(),
+    ).toBeVisible();
+    await learner
+      .getByLabel("Impression clinique", { exact: true })
+      .selectOption(doc.data.diagnostics[0].id);
+    await learner
+      .getByLabel("Impression clinique alternative", { exact: true })
+      .selectOption(doc.data.diagnostics[1].id);
+    for (let i = 0; i < 5; i++) {
+      await learner
+        .getByTestId("choice-main-positive-" + doc.data.observations[i].id)
+        .click();
+      await learner
+        .getByTestId(
+          "choice-alternative-negative-" + doc.data.observations[i + 5].id,
+        )
+        .click();
+    }
+    await learner
+      .getByRole("button", { name: "Vérifier et transmettre", exact: true })
+      .click();
+    const reviewDialog = learner.getByRole("dialog", {
+      name: "Vérifier ma réponse avant transmission",
+      exact: true,
+    });
+    await expect(reviewDialog).toBeVisible();
+    await reviewDialog
+      .getByRole("button", { name: "Transmettre définitivement", exact: true })
+      .click();
+    await expect(learner).toHaveURL(new RegExp("/participant/results$"));
+    await expect(
+      learner.getByText(/Votre soumission définitive est enregistrée/),
     ).toBeVisible();
     page.once("dialog", (d) => d.accept());
     await page
