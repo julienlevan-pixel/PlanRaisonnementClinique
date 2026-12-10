@@ -6,7 +6,8 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { TeachingPolling } from "./TeachingPolling";
+import { useRevealSignal } from "./useRevealSignal";
+import { TeachingPolling, SetRevealConnected } from "./TeachingPolling";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -136,6 +137,7 @@ type Aggregate = {
   reference?: { explanation?: string; scoring?: Record<string, any> } | null;
 };
 type ParticipantResult = {
+  revealSignal?: boolean;
   gradeDistribution?: GradeDistributionData;
   guidedReview?: boolean;
   deliveryMode?: "synchronous" | "asynchronous";
@@ -1596,6 +1598,21 @@ export function ParticipantResults({
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
+  const activeLaunch = !reviewing && visible && online && results.data?.role === "students" &&
+    results.data.revealSignal && results.data.guidedReview && results.data.deliveryMode === "synchronous" &&
+    results.data.status !== "published" ? results.data.case.launchId : undefined;
+  const { refetch: refreshResults } = results;
+  const reconcile = useCallback(async () => {
+    const current = await refreshResults({cancelRefetch:true});
+    if (activeLaunch && current.data && current.data.case.launchId !== activeLaunch)
+      window.location.replace("/participant");
+  }, [activeLaunch, refreshResults]);
+  const connected = useRevealSignal(activeLaunch,reconcile);
+  const reportConnection = useContext(SetRevealConnected);
+  useEffect(() => {
+    reportConnection(connected);
+    return () => reportConnection(false);
+  }, [connected,reportConnection]);
   const waiting =
     results.data?.role === "panel"
       ? !results.data.panel.referenceVisible
@@ -1605,7 +1622,7 @@ export function ParticipantResults({
     queryKey: ["/api/participant/state"],
     queryFn: () => api<ActivityState>("/api/participant/state"),
     enabled:
-      !reviewing &&
+      !reviewing && !connected &&
       !!results.data &&
       online &&
       visible &&
@@ -1623,7 +1640,7 @@ export function ParticipantResults({
     refetchOnWindowFocus: false,
   });
   const signature =
-    !reviewing && state.data
+    !reviewing && !connected && state.data
       ? JSON.stringify([
           state.data.status,
           state.data.reveals,

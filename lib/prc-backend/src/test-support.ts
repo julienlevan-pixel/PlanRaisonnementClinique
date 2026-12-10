@@ -18,12 +18,12 @@ export function useDisposableDatabase() {
   process.env.NODE_ENV = "production";
 }
 
-async function loopbackTransport(handler: (request: Request) => Promise<Response>) {
+async function loopbackTransport(handler: (request: Request) => Promise<Response>, browserOrigin?: string) {
   const server = createServer(async (input, output) => {
     try {
       const chunks: Buffer[] = [];
       for await (const chunk of input) chunks.push(chunk);
-      const result = await handler(new Request("https://prc.test" + input.url, {
+      const result = await handler(new Request((browserOrigin && input.headers.origin === browserOrigin ? browserOrigin : "https://prc.test") + input.url, {
         method: input.method, headers: input.headers as Record<string,string>,
         ...(chunks.length ? {body:Buffer.concat(chunks)} : {}),
       }));
@@ -40,6 +40,7 @@ async function loopbackTransport(handler: (request: Request) => Promise<Response
   if (!address || typeof address === "string") throw new Error("Loopback port unavailable");
   const origin = "http://127.0.0.1:" + address.port;
   return {
+    origin,
     dispatch: async (request: Request) => {
       const { pathname, search } = new URL(request.url);
       const path = pathname + search;
@@ -50,12 +51,13 @@ async function loopbackTransport(handler: (request: Request) => Promise<Response
   };
 }
 
-export async function testServices(useLoopback = false) {
+export async function testServices(useLoopback = false, browserOrigin?: string) {
+  if (browserOrigin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(browserOrigin)) throw Error("Local browser origin required");
   useDisposableDatabase();
   const { pool } = await import("@workspace/db");
   const { handleApiRequest } = await import("./handler.js");
   const { passwordHash } = await import("./security.js");
-  const transport = useLoopback ? await loopbackTransport(handleApiRequest) : undefined;
+  const transport = useLoopback ? await loopbackTransport(handleApiRequest,browserOrigin) : undefined;
   const dispatch = transport?.dispatch ?? handleApiRequest;
   class Session {
     cookie = "";

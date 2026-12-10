@@ -1,3 +1,4 @@
+import { revealTicket } from "./reveal-ticket.js";
 import { randomBytes } from "node:crypto";
 import { normalizeAccessCode } from "./access-code.js";
 import { AttendanceError, handleAttendance } from "./attendance.js";
@@ -36,6 +37,7 @@ import { deploymentDatabaseError } from "./deployment.js";
 import { buildStudentReview, type DeliveryMode } from "./student-review.js";
 import { gradeDistribution } from "./grade-distribution.js";
 import {
+  choiceAnalysisFromSnapshots,
   studentChoiceAnalysis,
   type ChoiceResponse,
 } from "./student-choice-analysis.js";
@@ -937,6 +939,21 @@ async function launchGradeDistribution(
   return gradeDistribution(result.rows, launchGrading(launch).maximum);
 }
 
+// Only immutable, collective counts enter this bounded cache. Each response still
+// applies the current reveal mask and computes personal feedback separately.
+const closedChoices = new Map<string, ReturnType<typeof choiceAnalysisFromSnapshots>>();
+function frozenChoices(launch: LaunchRow, panel: PanelSnapshot) {
+  if (!launch.closed_at || !launch.aggregate_snapshot) return undefined;
+  const key = [launch.id, launch.closed_at.toISOString(), launch.reference_id].join("/");
+  let choices = closedChoices.get(key);
+  if (!choices) {
+    choices = choiceAnalysisFromSnapshots(launch.case_snapshot,launch.aggregate_snapshot,panel);
+    if (closedChoices.size >= 8) closedChoices.delete(closedChoices.keys().next().value!);
+    closedChoices.set(key,choices);
+  }
+  return choices;
+}
+
 async function studentDiscussion(
   launch: LaunchRow,
   response?: ParticipantResponseData,
@@ -973,7 +990,7 @@ async function studentDiscussion(
       caseData: launch.case_snapshot,
       panel: reference.snapshot as PanelSnapshot,
       ...(comparisonVisible
-        ? { classroom: await getPanelSnapshot(launch, 1) }
+        ? { classroom: await getPanelSnapshot(launch, 1), classChoices:frozenChoices(launch,reference.snapshot as PanelSnapshot) }
         : {}),
       comparisonVisible,
       diagnosticIds,
@@ -1536,6 +1553,9 @@ async function participantResultsData(
     ...(workflow
       ? { panel: {}, class: {}, reference: null }
       : await visibleAggregates(launch, published)),
+    ...(workflow?.deliveryMode === "synchronous" && launch.role === "students" &&
+        process.env.PRC_REVEAL_URL && process.env.PRC_REVEAL_PUBLIC_KEY &&
+        process.env.PRC_REVEAL_KID && process.env.PRC_REVEAL_ES256_PEM ? {revealSignal:true} : {}),
     guidedReview: !!workflow,
     deliveryMode: workflow?.deliveryMode ?? "synchronous",
     gradeDistribution: await launchGradeDistribution(launch),
@@ -4383,6 +4403,14 @@ async function handle(request: Request): Promise<Response> {
       discussion: await studentDiscussion(launch),
       gradeDistribution: await launchGradeDistribution(launch),
     });
+  }
+
+  if (path === "/api/participant/reveal-ticket" && method === "GET") {
+    const { participant, launch } = await participantContext(request);
+    if (launch.id !== url.searchParams.get("launch") || participant.role !== "students" ||
+        launch.case_snapshot.studentWorkflow?.deliveryMode !== "synchronous")
+      fail(403, "Ce signal appartient à une autre activité.");
+    return send({ ticket: revealTicket(launch.id) });
   }
 
   if (path === "/api/participant/results" && method === "GET") {

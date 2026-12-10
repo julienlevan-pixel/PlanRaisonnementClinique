@@ -33,6 +33,7 @@ export function buildStudentReview(input: {
   panel: ReviewSnapshot;
   classroom?: ReviewSnapshot;
   comparisonVisible: boolean;
+  classChoices?: ReturnType<typeof choiceAnalysisFromSnapshots>;
   diagnosticIds: string[];
   activeDiagnosticId?: string;
   response?: ReviewResponse;
@@ -241,7 +242,7 @@ export function buildStudentReview(input: {
     });
   const choices =
     input.mode === "synchronous" && input.comparisonVisible
-      ? choiceAnalysisFromSnapshots(
+      ? input.classChoices ?? choiceAnalysisFromSnapshots(
           input.caseData,
           input.classroom,
           input.panel,
