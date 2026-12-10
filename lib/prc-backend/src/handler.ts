@@ -4144,7 +4144,7 @@ async function handle(request: Request): Promise<Response> {
     } else if (principal.launchId !== launch.id || principal.role !== "panel") {
       fail(403, "Le professeur n’a pas encore révélé les résultats du panel.");
     }
-    if (launch.status === "open")
+    if (launch.status === "open" && principal.kind !== "teacher")
       fail(409, "Les résultats du panel restent masqués pendant la collecte.");
     if (principal.kind === "participant" && !launch.reveals.reference)
       fail(403, "Le professeur n’a pas encore révélé les résultats du panel.");

@@ -124,6 +124,53 @@ test("editor and organization real PostgreSQL regression", async ({
       fullPage: true,
     });
 
+    const panelPath = "/launches/" + panel.data.id + "/panel-results";
+    const prelim = page.getByRole("region", {
+      name: "Résultats provisoires du panel",
+      exact: true,
+    });
+    await expect(prelim).toBeVisible();
+    expect((await api(panelPath, undefined, "GET")).data.totalSubmissions).toBe(
+      0,
+    );
+    const anonymous = await browser.newContext({ baseURL });
+    expect((await anonymous.request.get("/api" + panelPath)).status()).toBe(
+      401,
+    );
+    await anonymous.close();
+    expect(
+      (
+        await api("/teachers", {
+          username: "foreign-preliminary",
+          password: "Initial-foreign-2026",
+        })
+      ).status,
+    ).toBe(201);
+    const foreign = await browser.newContext({ baseURL });
+    expect(
+      (
+        await foreign.request.post("/api/auth/login", {
+          headers: { origin: baseURL! },
+          data: {
+            username: "foreign-preliminary",
+            password: "Initial-foreign-2026",
+          },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    expect(
+      (
+        await foreign.request.post("/api/auth/change-password", {
+          headers: { origin: baseURL! },
+          data: {
+            currentPassword: "Initial-foreign-2026",
+            newPassword: "Updated-foreign-2026",
+          },
+        })
+      ).ok(),
+    ).toBeTruthy();
+    expect((await foreign.request.get("/api" + panelPath)).status()).toBe(404);
+    await foreign.close();
     let r = await student.request.post(
       "/api/launches/" + panel.data.id + "/join",
       {
@@ -136,6 +183,7 @@ test("editor and organization real PostgreSQL regression", async ({
       },
     );
     expect(r.ok()).toBeTruthy();
+    expect((await student.request.get("/api" + panelPath)).status()).toBe(409);
     await student.goto("/participant");
     await expect(
       student.getByText(/commencez par les données en faveur/).first(),
@@ -191,6 +239,12 @@ test("editor and organization real PostgreSQL regression", async ({
     }
     for (const group of await student.getByRole("radiogroup").all())
       await group.getByRole("radio", { name: /^1/ }).click();
+    await expect(student.locator(".participant-save-state")).toContainText(
+      "Enregistré par le serveur",
+    );
+    expect((await api(panelPath, undefined, "GET")).data.totalSubmissions).toBe(
+      0,
+    );
     await student
       .getByRole("button", { name: "Transmettre", exact: true })
       .click();
@@ -218,6 +272,33 @@ test("editor and organization real PostgreSQL regression", async ({
       await student.request.get("/api/participant/response")
     ).json();
     expect(receipt.response.state).toBe("submitted");
+    const aggregate = (await api(panelPath, undefined, "GET")).data;
+    expect(aggregate.totalSubmissions).toBe(1);
+    expect(aggregate.diagnostics[0].mainCount).toBe(1);
+    expect(
+      aggregate.distributions.find(
+        (d: any) =>
+          d.role === "main" && d.diagnosticId === doc.data.diagnostics[0].id,
+      ).observations[0].positive,
+    ).toBe(1);
+    expect(JSON.stringify(aggregate)).not.toContain("Expert fictif");
+    expect(JSON.stringify(aggregate)).not.toContain("participant_id");
+    await expect(prelim.locator(".aggregate-denominators b")).toHaveText("1", {
+      timeout: 12000,
+    });
+    expect((await student.request.get("/api" + panelPath)).status()).toBe(409);
+    const privateResult = await (
+      await student.request.get("/api/participant/results")
+    ).json();
+    expect(privateResult.expertPanel).toBeUndefined();
+    const projection = (
+      await api("/launches/" + panel.data.id + "/projection", undefined, "GET")
+    ).data;
+    expect(projection.panel).toEqual({});
+    await page.screenshot({
+      path: testInfo.outputPath("panel-resultats-provisoires.png"),
+      fullPage: true,
+    });
     for (const [route, data] of [
       ["close", {}],
       ["reference/generate", { minimumPanelSize: 1 }],
