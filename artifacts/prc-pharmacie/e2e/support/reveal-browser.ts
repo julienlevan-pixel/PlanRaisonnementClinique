@@ -153,6 +153,7 @@ try {
   const visibleMs = Math.round(Date.now() - committed);
   assert.equal(duplicated, 1);
   drop = true;
+  await prof.getByLabel("Impression clinique à corriger").selectOption(c.diagnostics[0].id);
   const correction = String(c.diagnostics[0].label);
   const clickedAt = Date.now();
   await prof

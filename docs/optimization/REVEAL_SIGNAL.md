@@ -29,3 +29,17 @@ Le pilote de charge utilise 300 sessions HTTP et 300 abonnements Realtime réels
 Un Broadcast reçu sur 300 onglets représente 301 messages facturables et 300 connexions simultanées. À un dévoilement par question, 20 questions et 14 séances, cela représente 84 280 messages. Ajouter séparément chaque correction, publication et transition ainsi que les autres onglets et projets. Le plan Free inclut 2 millions de messages et 200 connexions de pointe, Pro 5 millions et 500. Sur Pro, les dépassements sont facturés par tranches de 1 million de messages (2,50 USD) et de 1 000 connexions de pointe (10 USD). Les limites techniques publiées de Pro sont de 10 000 connexions et 2 500 adhésions ou messages par seconde ; la configuration effective du projet peut les restreindre. [Prix](https://supabase.com/docs/guides/realtime/pricing) · [Décompte des messages](https://supabase.com/docs/guides/platform/manage-your-usage/realtime-messages) · [Limites techniques](https://supabase.com/docs/guides/realtime/limits)
 
 Pendant une minute d’attente stable sur 300 onglets, l’ancien contrôle à 5 secondes représente environ 3 600 lectures. En multi-cas connecté, deux contrôles à 30 secondes en représentent environ 1 200, auxquels s’ajoutent les renouvellements de tickets (environ 200 par minute) et les lectures liées aux changements. Cette estimation s’applique aux périodes d’attente devant la restitution. Le coût réel dépend du temps passé à cet écran et des métriques hébergées.
+
+Les prix et limites ont été consultés le 10 décembre 2026. L’essai utilise PostgreSQL 17 et Realtime v2.78.5 dans Docker, avec des tickets ES256 émis par le serveur PRC. La clé de vérification locale est injectée au démarrage de Realtime. L’activation du projet Supabase hébergé, sa configuration de confiance et les démarrages à froid Netlify restent à vérifier séparément.
+
+## Résultats locaux à 300 étudiants
+
+| Commit → JSON autorisé | p50 | p95 | p99 |
+|---|---:|---:|---:|
+| Signal reçu, essai dédié | 0,803 s | 0,900 s | 0,918 s |
+| Signal reçu, vérifications TypeScript et PostgreSQL concurrentes sur la machine | 1,835 s | 2,036 s | 2,049 s |
+| Signal volontairement ignoré, filet à 30 s, essai dédié | 14,914 s | 28,435 s | 29,613 s |
+
+Pour chaque essai, un signal distinct a provoqué 300 réceptions et 300 lectures autorisées du graphique. Les contrôles du total de classe, du score masqué, de l’accès inter-cas et du rollback ont réussi. Le gain par rapport au p95 HTTP local antérieur (4,742 s au dévoilement à 300) dépend de la charge du processus et de la disponibilité du canal. Le temps de secours est mesuré avec des échéances de contrôle réparties dans le cycle ; des onglets en arrière-plan ou hors ligne peuvent dépasser ce délai. [Essai dédié](measurements/reveal-300-dedicated.json) · [Essai concurrent](measurements/reveal-300-concurrent-checks.json) · [Référence avant changement](CHARGE.md)
+
+Chromium a affiché le graphique au plus tard 81 ms après le commit observé, avec une seule lecture de restitution malgré la duplication de la trame. Aucune lecture d’état, de pulse ou de restitution dans la fenêtre de repos de 6,2 s. Une correction dont la trame a été supprimée a été affichée après 23.30 s. La publication survenue pendant une coupure a été retrouvée au retour en ligne. Une seule observation de rendu navigateur ne donne pas un p95 de rendu. [Mesure Chromium](measurements/reveal-chromium.json)

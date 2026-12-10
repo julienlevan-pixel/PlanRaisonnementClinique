@@ -58,3 +58,7 @@ Contre-épreuve HTTP sur loopback terminée aux trois tailles, avant et après. 
 ## Phase 5 réalisée
 
 À 300 étudiants, 20 questions et 14 séances par mois, l’estimation après optimisation est de 30 USD pour Netlify Pro et 25 USD pour Supabase Pro avec un projet Micro. Le modèle utilise le trafic local en collecte et une hypothèse de compute et de lectures additionnelles. Les mesures de dévoilement imposent de conserver une marge de plusieurs secondes pendant le cours. La taille de l’instance et le coût facturé restent à confirmer sur infrastructure hébergée. [Matrice, sources officielles et checklist](BUDGET.md)
+
+## Signal de dévoilement après les phases 2–5
+
+Branche locale dédiée à partir de 32bcaae. Broadcast privé optionnel et lecture HTTP autorisée. Deux essais à 300 abonnements sur un serveur Realtime réel en local, p95 0,900 s en essai dédié et 2,036 s avec charge concurrente ; p95 28,435 s lorsque le client ignore le signal. Le parcours Chromium exerce le clic professeur, le doublon, la perte de trame et la reconnexion. Le parcours Chromium avec PostgreSQL sans configuration cloud réussit aussi, ainsi que les vérifications TypeScript, les 36 tests PostgreSQL et les 26 tests unitaires. [Procédure, limites, coûts et mesures](REVEAL_SIGNAL.md)
