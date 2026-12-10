@@ -1631,7 +1631,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
         `SELECT p.id,p.extended_requirements,p.current_version,v.name,v.scenario,v.instructions,v.diagnostics,v.observations,
       EXISTS(SELECT 1 FROM prc_private.launches l JOIN prc_private.references r ON r.launch_id=l.id WHERE l.prc_id=p.id AND l.case_version=p.current_version AND NOT l.is_trial AND r.status='validated') AS corrected
       FROM prc_private.prcs p JOIN prc_private.prc_versions v ON v.prc_id=p.id AND v.version=p.current_version
-      WHERE NOT p.is_demo AND p.archived_at IS NULL AND prc_private.can_access_prc(p.id,$1,true) ORDER BY p.updated_at DESC`,
+      WHERE p.archived_at IS NULL AND prc_private.can_access_prc(p.id,$1,true) ORDER BY p.updated_at DESC`,
         [teacher.id],
       )
     ).rows;
