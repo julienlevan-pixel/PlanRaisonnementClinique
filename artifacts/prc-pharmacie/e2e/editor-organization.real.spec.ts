@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { test, expect } from "@playwright/test";
 test.skip(
   process.env.PRC_E2E_REAL_DATABASE !== "1",
@@ -80,6 +81,36 @@ test("editor and organization real PostgreSQL regression", async ({
       })),
     });
     expect(doc.status).toBe(201);
+    const localDatabase = process.env.PRC_TEST_DATABASE_URL;
+    if (!localDatabase) throw Error("Disposable local database required");
+    const fixtureUrl = new URL(localDatabase);
+    const fixtureHost =
+      fixtureUrl.searchParams.get("host") || fixtureUrl.hostname;
+    if (
+      !fixtureUrl.pathname.startsWith("/prc_browser_") ||
+      !(
+        fixtureHost.startsWith("/") ||
+        ["localhost", "127.0.0.1", "::1", "[::1]"].includes(fixtureHost)
+      )
+    )
+      throw Error("Disposable local database required");
+    const { Pool } = createRequire(
+      new URL("../../../lib/db/package.json", import.meta.url),
+    )("pg");
+    const fixturePool = new Pool({ connectionString: localDatabase });
+    try {
+      await fixturePool.query(
+        "UPDATE prc_private.prcs SET is_demo=true WHERE id=$1",
+        [doc.data.id],
+      );
+    } finally {
+      await fixturePool.end();
+    }
+    const beforeCorrection = (
+      await api("/teaching-sessions/options", undefined, "GET")
+    ).data.find((c: any) => c.id === doc.data.id);
+    expect(beforeCorrection.ready).toBe(true);
+    expect(beforeCorrection.corrected).toBe(false);
     await page.goto("/prc/" + doc.data.id);
     await expect(
       page.getByRole("textbox", { name: "Scénario clinique", exact: true }),
@@ -171,6 +202,10 @@ test("editor and organization real PostgreSQL regression", async ({
       ).ok(),
     ).toBeTruthy();
     expect((await foreign.request.get("/api" + panelPath)).status()).toBe(404);
+    const foreignOptions = await (
+      await foreign.request.get("/api/teaching-sessions/options")
+    ).json();
+    expect(foreignOptions.some((c: any) => c.id === doc.data.id)).toBe(false);
     await foreign.close();
     await page.reload();
     await expect(prelim.locator(".aggregate-denominators b")).toHaveText("0");
@@ -332,6 +367,10 @@ test("editor and organization real PostgreSQL regression", async ({
       expect(
         (await api("/launches/" + panel.data.id + "/" + route, data)).status,
       ).toBe(200);
+    const correctedSample = (
+      await api("/teaching-sessions/options", undefined, "GET")
+    ).data.find((c: any) => c.id === doc.data.id);
+    expect(correctedSample.corrected).toBe(true);
     await page.goto("/seances?new=1");
     await expect(page.locator(".teaching-session-list")).toHaveCount(0);
     await page
