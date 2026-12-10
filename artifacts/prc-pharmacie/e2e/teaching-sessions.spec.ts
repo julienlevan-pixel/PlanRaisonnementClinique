@@ -268,7 +268,7 @@ test("teacher sees a private roster and advances cases with the shared code and 
   await page
     .getByRole("region", { name: "Suivi de la séance synchrone", exact: true })
     .screenshot({
-      path: "/workspace/attachments/prc-pilotage-synchrone-complet-mobile.png",
+      path: testInfo.outputPath("prc-pilotage-synchrone-complet-mobile.png"),
       animations: "disabled",
     });
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -297,6 +297,9 @@ test("participant automatically follows the next case and sees only their cumula
 }, testInfo) => {
   let position = 0,
     finished = false;
+  await page.route("**/api/participant/pulse", route => route.fulfill({
+    json: { launchId: position === 0 ? "one" : "two", status: finished ? "finished" : "open", signature: "stable" },
+  }));
   await page.route("**/api/participant/teaching-session", (route) =>
     route.fulfill({
       json: {

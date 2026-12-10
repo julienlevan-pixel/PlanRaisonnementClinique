@@ -52,7 +52,7 @@ async function answerAndSubmit(page: Page, pseudonym: string, teacher?: Page) {
   await expect(page.getByText('Votre soumission définitive est enregistrée et verrouillée.', { exact: false })).toBeVisible();
 }
 
-test('real PostgreSQL workflow: administrator, teacher, expert and student in separate browser sessions', async ({ browser, baseURL }) => {
+test('real PostgreSQL workflow: administrator, teacher, expert and student in separate browser sessions', async ({ browser, baseURL }, testInfo) => {
   test.setTimeout(300_000);
   if (!baseURL || !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseURL).hostname)) throw new Error('The real workflow may run only against a local test site.');
   const adminName = process.env.PRC_E2E_ADMIN_USERNAME;
@@ -113,14 +113,16 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       await answerAndSubmit(expert, 'Expert navigateur fictif', teacher);
       await expert.reload();
       await expect(expert.getByRole('heading', { name: 'Votre réponse définitive', exact: true })).toBeVisible();
-      await expect(expert.locator('.expert-diagnostic')).toHaveCount(2);
-      for (const table of await expert.locator('.expert-comparison-table').all()) await expect(table.locator('tbody tr')).toHaveCount(20);
+      await expect(expert.locator('.expert-diagnostic')).toHaveCount(0);
       await expect(expert.getByRole('heading', { name: 'Votre résultat', exact: true })).not.toBeVisible();
       expect((await expert.request.get('/api/teachers')).status()).toBe(401);
     });
     await test.step('teacher closes the panel, generates its actual reference and validates it', async () => {
       await teacher.reload();
       await confirmClick(teacher, 'Fermer la collecte');
+      await expert.reload();
+      await expect(expert.locator('.expert-diagnostic')).toHaveCount(2);
+      for (const table of await expert.locator('.expert-comparison-table').all()) await expect(table.locator('tbody tr')).toHaveCount(20);
       await teacher.getByLabel('Minimum de copies expertes définitives', { exact: true }).fill('1');
       await teacher.getByRole('button', { name: 'Générer le corrigé', exact: true }).click();
       await expect(teacher.getByRole('button', { name: 'Valider le corrigé', exact: true })).toBeEnabled();
@@ -365,8 +367,10 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
         await expect(learner.locator('.teaching-participant-progress')).toContainText(`Cas ${position+1} sur 2`,{timeout:12000});
         await expect(teacher.getByRole('button',{name:'Présenter le cas',exact:true})).toBeVisible();
         await teacher.getByRole('button',{name:'Présenter le cas',exact:true}).click();
+        const openedAt = Date.now();
         await teacher.getByRole('button',{name:'Ouvrir les réponses',exact:true}).click();
         await expect(learner.getByLabel('Impression clinique',{exact:true})).toBeVisible({timeout:12000});
+        console.log("PRC_BROWSER_OPEN_MS", position, Date.now() - openedAt);
         const payload=await(await learner.request.get('/api/participant/response')).json();
         await learner.getByLabel('Impression clinique',{exact:true}).selectOption(payload.joinInfo.diagnostics[0].id);
         await learner.getByLabel('Impression clinique alternative',{exact:true}).selectOption(payload.joinInfo.diagnostics[1].id);
@@ -378,13 +382,15 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
         await expect(learner).toHaveURL(/\/participant\/results$/);
         await confirmClick(teacher,'Terminer le temps de réponse');
         await teacher.getByRole('button',{name:'Afficher la comparaison des impressions cliniques',exact:true}).click();
+        const publishedAt = Date.now();
         await teacher.getByRole('button',{name:'Publier les résultats',exact:true}).click();
         await expect(learner.getByRole('heading',{name:'Votre résultat',exact:true})).toBeVisible({timeout:12000});
+        console.log("PRC_BROWSER_PUBLISHED_MS", position, Date.now() - publishedAt);
         total+=(await(await learner.request.get('/api/participant/results')).json()).score;
         if(position===0){
           await expect(teacher.getByRole('button',{name:'Passer au cas suivant',exact:true})).toBeEnabled();
           await teacher.setViewportSize({width:390,height:844});
-          await teacher.getByRole('region',{name:'Suivi de la séance synchrone',exact:true}).screenshot({path:'/workspace/attachments/prc-pilotage-synchrone-complet-mobile.png',animations:'disabled'});
+          await teacher.getByRole('region',{name:'Suivi de la séance synchrone',exact:true}).screenshot({path:testInfo.outputPath('prc-pilotage-synchrone-complet-mobile.png'),animations:'disabled'});
           await teacher.setViewportSize({width:1280,height:720});
         }
 
@@ -441,7 +447,7 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
 
       await autonomous.setViewportSize({width:390,height:844});
       expect(await autonomous.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-      await autonomous.screenshot({path:'/workspace/attachments/prc-asynchrone-bilan-mobile.png',fullPage:true});
+      await autonomous.screenshot({path:testInfo.outputPath('prc-asynchrone-bilan-mobile.png'),fullPage:true});
       await confirmClick(teacher,'Clôturer et publier le bilan du groupe');
       await expect(autonomous.getByRole('region',{name:'Distribution des notes du groupe',exact:true})).toBeVisible({timeout:12000});
     });

@@ -4,7 +4,7 @@ PRC est une application universitaire de raisonnement clinique. Elle doit accuei
 
 ## Règles de travail
 
-- Travailler dans une branche dédiée. Mettre à jour l’audit, la feuille de route et le journal selon les conclusions de chaque phase. Attendre l’autorisation explicite de passer à la suivante.
+- Travailler dans une branche dédiée. Mettre à jour l’audit, la feuille de route et le journal selon les conclusions de chaque phase. Julien a autorisé les phases 2 à 5 en continu avec un point de validation local par phase.
 - Phase 1 limitée à l’analyse et aux quatre documents de ce dossier. Les phases autorisées ultérieurement peuvent modifier le code et livrer des migrations versionnées, compatibles avec les cas, corrigés et copies existants.
 - Toute campagne de charge utilise un site et une base de test isolés, avec des comptes, des groupes et des réponses fictifs. Traiter séparément les mesures locales, les mesures hébergées et les hypothèses. Toute charge de production demande une autorisation explicite.
 - Réserver les déploiements de production, migrations destructives, changements d’abonnement et dépenses à une autorisation explicite. Prévoir des migrations additives, une sauvegarde vérifiée et un retour au code précédent compatible avec le schéma avant une mise en production autorisée.

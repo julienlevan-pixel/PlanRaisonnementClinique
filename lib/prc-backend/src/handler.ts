@@ -1386,7 +1386,7 @@ async function lockTeaching(
   if (!result.rows[0]) fail(404, "Séance introuvable ou accès aux cas retiré.");
   return { session: result.rows[0], cases: await teachingCases(id, client) };
 }
-async function teachingReport(session: TeachingSessionRow, memberId?: string) {
+async function teachingRecords(session: TeachingSessionRow) {
   const cases = await teachingCases(session.id);
   const members = (
     await pool.query(
@@ -1406,11 +1406,12 @@ async function teachingReport(session: TeachingSessionRow, memberId?: string) {
         .filter((c) => !c.reveals.sessionSkipped)
         .reduce((sum, c) => sum + launchGrading(c).maximum, 0) * 100,
     ) / 100;
+  const byMemberAndLaunch = new Map(
+    copies.map((r) => [r.member_id + "/" + r.launch_id, r]),
+  );
   const records = members.map((member) => {
     const perCase = cases.map((c) => {
-      const response = copies.find(
-        (r) => r.member_id === member.id && r.launch_id === c.id,
-      );
+      const response = byMemberAndLaunch.get(member.id + "/" + c.id);
       const submitted = response?.state === "submitted";
       const visible =
         (c.status === "published" ||
@@ -1459,12 +1460,32 @@ async function teachingReport(session: TeachingSessionRow, memberId?: string) {
       cases: perCase,
     };
   });
+  return {
+    records,
+    maximum,
+    caseCount: cases.length,
+    memberCount: members.length,
+    gradedCaseCount: cases.filter((c) => !c.reveals.sessionSkipped).length,
+  };
+}
+
+// Share concurrent reads of a finished cohort. The private response is still
+// projected separately for each authenticated member after the read completes.
+const finishedReports = new Map<string, ReturnType<typeof teachingRecords>>();
+async function teachingReport(session: TeachingSessionRow, memberId?: string) {
+  let pending = finishedReports.get(session.id);
+  if (!pending) {
+    pending = teachingRecords(session);
+    if (session.status === "finished") {
+      pending = pending.finally(() => finishedReports.delete(session.id));
+      finishedReports.set(session.id, pending);
+    }
+  }
+  const { records, maximum, ...counts } = await pending;
   const own = records.find((r) => r.id === memberId);
   return {
     maximum,
-    caseCount: cases.length,
-    gradedCaseCount: cases.filter((c) => !c.reveals.sessionSkipped).length,
-    memberCount: members.length,
+    ...counts,
     ...(session.role === "students" &&
     maximum > 0 &&
     (!memberId ||
@@ -1522,7 +1543,7 @@ async function participantResultsData(
       launch,
       responseRow ? mapResponse(responseRow) : undefined,
     ),
-    ...(launch.role === "panel" && submitted
+    ...(launch.role === "panel" && submitted && launch.status !== "open"
       ? { expertPanel: await getPanelSnapshot(launch, 1) }
       : {}),
   };
@@ -3477,7 +3498,7 @@ async function handle(request: Request): Promise<Response> {
     const result = await pool.query(
       `SELECT l.id AS "launchId", s.status,
               md5(jsonb_build_array(l.status, l.reveals, r.revision,
-                CASE WHEN l.reveals->'liveSession'->>'phase' = 'lobby'
+                CASE WHEN l.reveals->'liveSession'->>'phase' IN ('lobby','case')
                      THEN (SELECT count(*) FROM prc_private.participants WHERE launch_id=l.id)
                 END)::text) AS signature
        FROM prc_private.teaching_members m
@@ -3486,7 +3507,8 @@ async function handle(request: Request): Promise<Response> {
        JOIN prc_private.launches l ON l.id=c.launch_id
        JOIN prc_private.participants p ON p.launch_id=l.id AND p.teaching_member_id=m.id
        JOIN prc_private.responses r ON r.participant_id=p.id
-       WHERE m.id=$1`, [participant.teachingMemberId],
+       WHERE m.id=$1`,
+      [participant.teachingMemberId],
     );
     if (!result.rows[0]) fail(404, "Cas introuvable.");
     return send(result.rows[0]);
@@ -3645,18 +3667,33 @@ async function handle(request: Request): Promise<Response> {
   if (path === "/api/participant/submit" && method === "POST") {
     const { participant, launch } = await participantContext(request);
     const submissionInput = request.body ? await body(request) : {};
-    if (participant.teachingSessionId && submissionInput.launchId !== launch.id) {
+    if (
+      participant.teachingSessionId &&
+      submissionInput.launchId !== launch.id
+    ) {
       // An acknowledgement can be lost immediately before the teacher advances.
       // Only the member's own immutable copy can satisfy a revision-bound retry.
-      if (typeof submissionInput.launchId === "string" && Number.isInteger(submissionInput.expectedRevision)) {
+      if (
+        typeof submissionInput.launchId === "string" &&
+        Number.isSafeInteger(submissionInput.expectedRevision)
+      ) {
         const old = await pool.query(
           `SELECT r.* FROM prc_private.responses r
            JOIN prc_private.participants p ON p.id=r.participant_id
            WHERE p.teaching_member_id=$1 AND p.launch_id::text=$2
            AND r.state='submitted' AND r.revision=$3::bigint+1`,
-          [participant.teachingMemberId, submissionInput.launchId, submissionInput.expectedRevision],
+          [
+            participant.teachingMemberId,
+            submissionInput.launchId,
+            submissionInput.expectedRevision,
+          ],
         );
-        if (old.rows[0]) return send({ ...mapResponse(old.rows[0]), launchId: old.rows[0].launch_id, submittedAt: old.rows[0].submitted_at });
+        if (old.rows[0])
+          return send({
+            ...mapResponse(old.rows[0]),
+            launchId: old.rows[0].launch_id,
+            submittedAt: old.rows[0].submitted_at,
+          });
       }
       fail(409, "Le cas actif a changé. Actualisez avant de transmettre.");
     }
@@ -3676,8 +3713,10 @@ async function handle(request: Request): Promise<Response> {
       const response = responseResult.rows[0];
       if (!response) fail(404, "Copie introuvable.");
       if (response.state === "submitted") {
-        if (submissionInput.expectedRevision !== undefined &&
-            submissionInput.expectedRevision !== Number(response.revision) - 1)
+        if (
+          submissionInput.expectedRevision !== undefined &&
+          submissionInput.expectedRevision !== Number(response.revision) - 1
+        )
           fail(409, "La révision confirmée ne correspond pas à votre demande.");
         await client.query("COMMIT");
         return send({

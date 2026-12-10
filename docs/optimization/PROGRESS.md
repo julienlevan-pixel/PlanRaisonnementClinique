@@ -1,14 +1,14 @@
 # Suivi du projet d’optimisation
 
-Dernière mise à jour : 10 décembre 2026. Phase 1 terminée sur le périmètre statique. Phase 2 en attente d’autorisation explicite.
+Dernière mise à jour : 10 décembre 2026. Phases 2 à 5 autorisées le 10 décembre 2026. Les validations ci-dessous concernent la cible locale.
 
 | Phase | État | Résultat ou étape d’entrée |
 | --- | --- | --- |
 | 1 — Audit | Terminée | Inventaire, constats priorisés, éléments à préserver, première projection du polling et limites de preuve. |
-| 2 — Communications | En attente d’autorisation | Relever la ligne de base sur une cible isolée et évaluer la consolidation du polling. |
-| 3 — Fiabilité, sécurité et base | À venir | Vérifier la reprise, les autorisations et les coûts SQL après validation de la phase 2. |
-| 4 — Charge | À venir | Identifier la cible de test et réutiliser les scripts existants pour la comparaison. |
-| 5 — Infrastructure et surveillance | À venir | Vérifier tarifs et paramètres effectifs, puis consolider coûts, capacité, alertes et pull request. |
+| 2 — Communications | Réalisée | Réduction des lectures périodiques et des octets, mesurée en collecte synchrone. |
+| 3 — Fiabilité, sécurité et base | Réalisée | Accusés par cas et révision, reprise tardive et contrôles sur comptes fictifs. |
+| 4 — Charge | Réalisée localement | Six campagnes sur PostgreSQL et parcours Chromium. Voir les seuils manqués ci-dessous. |
+| 5 — Infrastructure et surveillance | En préparation | Modèle séparé de la capacité et de la configuration hébergées. |
 
 ## Journal des décisions
 
@@ -42,3 +42,12 @@ Main vérifié par ls-remote à a90ebd3, plan importé de 264c6dc dans un worktr
 ## Phase 3 réalisée localement
 
 L’accusé inclut le lancement et la révision définitive. Un retry avec révision attendue peut retrouver la copie déjà soumise d’un ancien cas du même membre. Une copie absente ou une révision différente donne un conflit. Le navigateur vérifie l’accusé avant navigation. Le test PostgreSQL de séance ordonnée couvre le retry tardif, le refus pour un autre membre et la signature minimale. Les tests existants couvrent publication, histogrammes, autorisations professeur et projection. Aucune migration ou modification d’index.
+
+
+## Phase 4 réalisée localement
+
+Les six campagnes de comparaison ont complété les deux cas. À 100, 300 et 500 étudiants, chaque copie attendue existe une seule fois et le score individuel vérifié est exact. À 500, le p95 du bilan final passe de 6,991 s à 0,658 s après mutualisation du calcul concurrent et indexation en mémoire des copies. Les bilans personnels restent distincts. Un premier essai avec concurrence du navigateur sur la même machine avait produit des erreurs 500 avant ce changement.
+
+L’accusé p95 après changement atteint 0,324 s à 100, 0,739 s à 300 et 1,153 s à 500. Dévoilement p95 compris entre 4,709 et 4,748 s pour un client suivant le polling de 5 s. La cible de synchronisation est manquée aux trois effectifs. À 500 le pic d’accusés dépasse également la cible. Le test de charge utilise un handler en processus et une base jetable, le navigateur utilise des services loopback. [Méthode et résultats détaillés](CHARGE.md)
+
+La vérification finale de visibilité a également identifié l’ancien tableau expert mis à jour pendant la collecte. Le serveur réserve maintenant les résultats en direct au professeur. Le paneliste conserve sa réponse personnelle et retrouve la comparaison figée après fermeture. L’intégration vérifie le refus d’agrégats avant fermeture pour deux experts, la restriction de l’histogramme étudiant jusqu’au dévoilement et l’isolation concurrente des deux bilans personnels et de la projection.

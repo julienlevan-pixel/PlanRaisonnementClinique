@@ -23,3 +23,7 @@ Le polling réduit a un coût d’autorisation faible en termes de mise en œuvr
 Postgres Changes sur les réponses ferait entrer les écritures individuelles dans le circuit de notification. Même avec des filtres, cette architecture ajoute un coût d’autorisation et un risque de divulgation évitables. Une table d’état sans réponses nominatives reste une option si les vérifications d’accès et les mesures la justifient. Le registre de présences sert à l’émargement pédagogique et demeure persistant. En cas de push, conserver une lecture initiale et une resynchronisation explicite, ainsi qu’un repli HTTP borné. [Broadcast](https://supabase.com/docs/guides/realtime/broadcast) · [Postgres Changes](https://supabase.com/docs/guides/realtime/postgres-changes) · [Autorisations Realtime](https://supabase.com/docs/guides/realtime/authorization).
 
 Les éléments à préserver et les preuves disponibles figurent dans l’[audit](ARCHITECTURE_AUDIT.md). Les conditions de sortie et scénarios A–G figurent dans le [plan directeur](MASTER_PLAN.md).
+
+## Résultat des phases autorisées
+
+Les mesures locales et les cibles encore manquées figurent dans le [rapport de charge](CHARGE.md). Le travail restant concerne surtout le délai de détection des transitions, les rafales de soumission à 500 et la calibration sur infrastructure hébergée autorisée.

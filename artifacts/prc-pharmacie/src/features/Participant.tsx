@@ -429,7 +429,8 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
     enabled: !!responseQuery.data && online && visible,
     refetchInterval: (query) => {
       const state = query.state.data;
-      return !sharedPolling && online &&
+      return (!sharedPolling || query.state.status === "error") &&
+        online &&
         visible &&
         !state?.published &&
         !(
@@ -859,9 +860,14 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
           launchId: review.launchId,
         },
       );
-      if (result.state !== "submitted" || result.revision !== review.revision + 1 ||
-          (result.launchId !== undefined && result.launchId !== review.launchId))
-        throw new Error("Accusé incohérent. Rechargez la copie pour vérifier sa transmission.");
+      if (
+        result.state !== "submitted" ||
+        result.revision !== review.revision + 1 ||
+        (result.launchId !== undefined && result.launchId !== review.launchId)
+      )
+        throw new Error(
+          "Accusé incohérent. Rechargez la copie pour vérifier sa transmission.",
+        );
       setSubmitted(true);
       setDirty(false);
       setLocation("/participant/results");
@@ -1589,16 +1595,6 @@ export function ParticipantResults({
     retry: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchInterval: (query) =>
-      !reviewing &&
-      online &&
-      visible &&
-      query.state.data?.role === "panel" &&
-      query.state.data.response.state === "submitted" &&
-      query.state.data.status === "open"
-        ? 15000
-        : false,
-    refetchIntervalInBackground: false,
   });
   const waiting =
     results.data?.role === "panel"
@@ -1611,14 +1607,14 @@ export function ParticipantResults({
     enabled:
       !reviewing &&
       !!results.data &&
-      (results.data.role !== "panel" ||
-        results.data.response.state !== "submitted" ||
-        results.data.status !== "open") &&
       online &&
       visible &&
       waiting,
-    refetchInterval:
-      !sharedPolling && online && visible && waiting
+    refetchInterval: (query) =>
+      (!sharedPolling || query.state.status === "error") &&
+      online &&
+      visible &&
+      waiting
         ? results.data?.guidedReview
           ? 5000
           : 15000
@@ -1821,7 +1817,7 @@ export function ParticipantResults({
             ownScore={submitted ? data.score : null}
           />
         )}
-        {role === "panel" && submitted && data.expertPanel && (
+        {role === "panel" && submitted && data.status !== "open" && data.expertPanel && (
           <ExpertComparison data={data} panel={data.expertPanel} />
         )}
         {!data.guidedReview && (

@@ -87,3 +87,7 @@ Sources. [Migrations versionnées](../../lib/prc-backend/migrations/) · [Authen
 Le [rapport historique versionné du 25 octobre 2026](../validation/local-load-results.json) consigne 300 participants achevés, 2 100 requêtes HTTP comptabilisées, 12 601 requêtes SQL rapportées et deux connexions occupées au maximum. Soumission p50 **432 ms**, p95 **508 ms**, p99 **513 ms** (arrondis). Aucune perte, aucun doublon, aucun score manquant et aucune erreur dans cette campagne. Le fichier historique comptabilise sept étapes HTTP par participant et ne liste pas de série distincte de reprise d’inscription. Le script actuel contient aussi cette étape et doit être rejoué pour une comparaison rigoureuse.
 
 La campagne historique utilise un lancement unique, PostgreSQL local jetable et un handler en mémoire. Elle ne couvre ni le navigateur et le dévoilement collectif, ni la séance multi-cas complète, ni la latence Internet/TLS, Netlify à froid, le pooler distant ou les instances concurrentes. Le runner local est plafonné à 300 participants concurrents. La validation de capacité hébergée et le scénario à 500 restent ouverts. [Runner local](../../scripts/run-local-checks.mjs) · [Pilote de charge existant](../../lib/prc-backend/src/tools/load.ts) · [Tests intégrés](../../lib/prc-backend/src/workflow.integration.test.ts).
+
+## Suite de l’audit
+
+Ce document décrit le main de départ. Les changements du polling synchrone, du bilan final, des accusés et de la visibilité du panel expert sont consignés dans le [journal par phase](PROGRESS.md).
