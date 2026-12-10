@@ -17,6 +17,10 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const backend = path.join(root, "lib/prc-backend");
 const pg = command => process.env.PRC_PG_BIN ? path.join(process.env.PRC_PG_BIN, command) : command;
 const env = { ...process.env, PGHOST: host, PGPORT: port };
+if (mode === "load" && process.env.PRC_LOAD_HTTP === "1") {
+  env.NODE_USE_ENV_PROXY = "0";
+  env.NO_PROXY = env.no_proxy = "127.0.0.1,localhost,::1";
+}
 if (process.env.PRC_TEST_USER) env.PGUSER = process.env.PRC_TEST_USER;
 else delete env.PGUSER;
 delete env.PGSERVICE;

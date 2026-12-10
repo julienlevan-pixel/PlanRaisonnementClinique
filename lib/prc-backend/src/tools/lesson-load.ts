@@ -6,8 +6,11 @@ import { testServices } from "../test-support.js";
 const n = Number(process.env.PRC_LOAD_USERS ?? 100);
 assert([100, 300, 500].includes(n));
 const compact = process.env.PRC_LOAD_COMPACT === "1";
-const { pool, Session, newUser, completeCase, createReference, answer } =
-  await testServices();
+const loopback = process.env.PRC_LOAD_HTTP === "1";
+const caseCount = Number(process.env.PRC_LOAD_CASES ?? 2);
+assert([2, 10, 20].includes(caseCount));
+const { pool, transport, Session, newUser, completeCase, createReference, answer } =
+  await testServices(loopback);
 let sql = 0;
 let postgresBytes = 0;
 const clients = new WeakSet<object>();
@@ -51,7 +54,7 @@ async function wave(fn: (student: Student) => Promise<void>) {
 try {
   const { session: teacher } = await newUser();
   const cases = [];
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < caseCount; i++) {
     const item = await teacher.call("/prcs", "POST", completeCase(), 201);
     await createReference(teacher, item);
     cases.push(item);
@@ -161,13 +164,13 @@ try {
       [launches.map((l: any) => l.id)],
     )
   ).rows[0];
-  assert.deepEqual(totals, { copies: 2 * n, unique: 2 * n, submitted: 2 * n });
+  assert.deepEqual(totals, { copies: caseCount * n, unique: caseCount * n, submitted: caseCount * n });
   const finalReads = await Promise.allSettled(
     students.map(async (s) => {
       const { report } = await timed("finalReport", () =>
         s.session.call("/participant/teaching-session"),
       );
-      assert.equal(report.own.score, 26);
+      assert.equal(report.own.score, 13 * caseCount);
       assert.equal(report.members, undefined);
     }),
   );
@@ -191,6 +194,7 @@ try {
   const report = {
     n,
     compact,
+    loopback,
     errors,
     finalFailures,
     totals,
@@ -209,8 +213,9 @@ try {
     latencyMs: quantiles,
   };
   await mkdir(".local/lesson", { recursive: true });
+  const suffix = (loopback ? "-http" : "") + (caseCount !== 2 ? "-cases" + caseCount : "");
   await writeFile(
-    ".local/lesson/" + (compact ? "after" : "before") + "-" + n + ".json",
+    ".local/lesson/" + (compact ? "after" : "before") + "-" + n + suffix + ".json",
     JSON.stringify(report, null, 2) + "\n",
   );
   console.log(report);
@@ -220,5 +225,6 @@ try {
     "Final report failures, see saved measurements.",
   );
 } finally {
+  await transport?.close();
   await pool.end();
 }

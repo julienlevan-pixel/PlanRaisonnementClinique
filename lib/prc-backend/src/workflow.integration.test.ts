@@ -276,6 +276,28 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     assert.equal(resumed.response.state, "submitted");
   });
 
+  await t.test("duplicate acknowledgements and a racing closure reconcile to the frozen snapshot", async () => {
+    const item = await owner.session.call("/prcs", "POST", completeCase(), 201);
+    const launch = await owner.session.call(`/prcs/${item.id}/launches`, "POST", { role: "panel" }, 201);
+    const pair = [new Session(), new Session()];
+    for (const [index, participant] of pair.entries()) {
+      await participant.call(`/launches/${launch.id}/join`, "POST", {code: launch.code, pseudonym: "Fictif " + index});
+      await save(participant, answer(item));
+    }
+    const input = { launchId:launch.id, expectedRevision:1 };
+    const [first, duplicate] = await Promise.all(pair.map(() => pair[0].call("/participant/submit","POST",input)));
+    assert.deepEqual(first,duplicate);
+    const [raced] = await Promise.all([
+      pair[1].call("/participant/submit","POST",input,[200,409]),
+      owner.session.call(`/launches/${launch.id}/close`,"POST",{}),
+    ]);
+    const expected = raced.state === "submitted" ? 2 : 1;
+    const snapshot = (await pool.query("SELECT aggregate_snapshot FROM prc_private.launches WHERE id=$1",[launch.id])).rows[0].aggregate_snapshot;
+    assert.equal(snapshot.totalSubmissions,expected);
+    const terminal = await Promise.all(pair.map(participant => participant.call("/participant/response")));
+    assert.equal(terminal.filter(copy => copy.response.state === "submitted").length,expected);
+  });
+
   await t.test("expert points survive revision changes and experts see anonymous totals only after closure", async () => {
     const launch = await owner.session.call(`/prcs/${prc.id}/launches`, "POST", { role: "panel" }, 201);
     const first = new Session(), second = new Session();

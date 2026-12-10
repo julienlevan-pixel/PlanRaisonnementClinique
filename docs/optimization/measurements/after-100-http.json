@@ -1,0 +1,70 @@
+{
+  "n": 100,
+  "compact": true,
+  "loopback": true,
+  "errors": 0,
+  "finalFailures": 0,
+  "totals": {
+    "copies": 200,
+    "unique": 200,
+    "submitted": 200
+  },
+  "pollBytes": 22800,
+  "pollSql": 600,
+  "pollCalls": 200,
+  "pollPostgresBytes": 238580,
+  "runtime": {
+    "node": "v24.22.3",
+    "postgres": "17.12 (Debian 17.12-0+deb13u1)",
+    "poolMax": 2,
+    "cases": 2,
+    "intervalMs": 5000
+  },
+  "latencyMs": {
+    "join": {
+      "p50": 260.81,
+      "p95": 417.24,
+      "p99": 430.33
+    },
+    "poll": {
+      "p50": 124.36,
+      "p95": 167.32,
+      "p99": 172.39
+    },
+    "save": {
+      "p50": 173.92,
+      "p95": 297.67,
+      "p99": 306.62
+    },
+    "ack": {
+      "p50": 211.16,
+      "p95": 348.84,
+      "p99": 369.84
+    },
+    "reconnect": {
+      "p50": 130.35,
+      "p95": 206.79,
+      "p99": 212.28
+    },
+    "retry": {
+      "p50": 218.24,
+      "p95": 242.44,
+      "p99": 245.37
+    },
+    "revealRead": {
+      "p50": 3.24,
+      "p95": 5.12,
+      "p99": 6.96
+    },
+    "revealAvailable": {
+      "p50": 2460.83,
+      "p95": 4708.49,
+      "p99": 4910.72
+    },
+    "finalReport": {
+      "p50": 196.72,
+      "p95": 198.32,
+      "p99": 198.47
+    }
+  }
+}
