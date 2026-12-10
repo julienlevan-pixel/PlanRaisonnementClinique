@@ -820,19 +820,24 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
       showValidation(acknowledged);
       if (acknowledged.length) return;
       setSaveError("");
-      setReview({
+      const acknowledgedCopy = {
         copy: structuredClone(latest.current),
         revision: revision.current,
         version: localVersion.current,
         launchId: context.current.launchId,
-      });
+      };
+      if (joinInfo.role === "panel")
+        await confirmTransmission(acknowledgedCopy);
+      else setReview(acknowledgedCopy);
     } finally {
       setPreparingReview(false);
     }
   };
-  const confirmTransmission = async () => {
+  const confirmTransmission = async (
+    acknowledgedCopy: typeof review = review,
+  ) => {
     if (
-      !review ||
+      !acknowledgedCopy ||
       submitting ||
       !online ||
       conflict ||
@@ -842,9 +847,9 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
     )
       return;
     if (
-      revision.current !== review.revision ||
-      localVersion.current !== review.version ||
-      context.current.launchId !== review.launchId
+      revision.current !== acknowledgedCopy.revision ||
+      localVersion.current !== acknowledgedCopy.version ||
+      context.current.launchId !== acknowledgedCopy.launchId
     ) {
       setReview(null);
       setSaveError(
@@ -858,14 +863,15 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
         "/api/participant/submit",
         "POST",
         {
-          expectedRevision: review.revision,
-          launchId: review.launchId,
+          expectedRevision: acknowledgedCopy.revision,
+          launchId: acknowledgedCopy.launchId,
         },
       );
       if (
         result.state !== "submitted" ||
-        result.revision !== review.revision + 1 ||
-        (result.launchId !== undefined && result.launchId !== review.launchId)
+        result.revision !== acknowledgedCopy.revision + 1 ||
+        (result.launchId !== undefined &&
+          result.launchId !== acknowledgedCopy.launchId)
       )
         throw new Error(
           "Accusé incohérent. Rechargez la copie pour vérifier sa transmission.",
@@ -1205,11 +1211,13 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
             disabled={locked || saving || !online || conflict}
             onClick={transmit}
           >
-            {submitting
+            {submitting || (joinInfo.role === "panel" && preparingReview)
               ? "Transmission…"
               : preparingReview
                 ? "Vérification…"
-                : "Vérifier et transmettre"}{" "}
+                : joinInfo.role === "panel"
+                  ? "Transmettre"
+                  : "Vérifier et transmettre"}{" "}
             <ArrowRight size={15} />
           </Btn>
         </div>
@@ -1760,9 +1768,9 @@ export function ParticipantResults({
             }
           />
         )}
-        {!reviewing && (
+        {!reviewing && role !== "panel" && (
           <ParticipantProgress
-            expert={role === "panel"}
+            expert={false}
             asynchronous={
               data.deliveryMode === "asynchronous" ||
               data.case.deliveryMode === "asynchronous"
@@ -1796,20 +1804,17 @@ export function ParticipantResults({
               <Link href="/participant">Reprendre mon brouillon</Link>
             )}
           </section>
+        ) : role === "panel" ? (
+          <p className="participant-notice" role="status">
+            Merci pour votre contribution.
+          </p>
         ) : (
           <p className="participant-notice">
             Votre soumission définitive est enregistrée et verrouillée.{" "}
             {!reviewing && <Link href="/participant">Revoir ma copie</Link>}
           </p>
         )}
-        {role === "panel" ? (
-          <p className="body-copy">
-            Les experts ne reçoivent pas de note sur la référence produite par
-            leurs propres réponses. Après soumission, les tableaux du panel sont
-            accessibles automatiquement, sans attendre la fermeture de la
-            séance.
-          </p>
-        ) : submitted && !published ? (
+        {role !== "panel" && submitted && !published ? (
           <p className="body-copy">
             Votre note reste privée et masquée jusqu’à sa publication par le
             professeur. Les éléments de discussion apparaissent progressivement
