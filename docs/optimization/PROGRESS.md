@@ -8,7 +8,7 @@ Dernière mise à jour : 10 décembre 2026. Phases 2 à 5 autorisées le 10 déc
 | 2 — Communications | Réalisée | Réduction des lectures périodiques et des octets, mesurée en collecte synchrone. |
 | 3 — Fiabilité, sécurité et base | Réalisée | Accusés par cas et révision, reprise tardive et contrôles sur comptes fictifs. |
 | 4 — Charge | Réalisée localement | Six campagnes sur PostgreSQL et parcours Chromium. Voir les seuils manqués ci-dessous. |
-| 5 — Infrastructure et surveillance | En préparation | Modèle séparé de la capacité et de la configuration hébergées. |
+| 5 — Infrastructure et surveillance | Réalisée | Neuf scénarios mensuels avec hypothèses, alertes et checklist. |
 
 ## Journal des décisions
 
@@ -53,3 +53,8 @@ L’accusé p95 après changement atteint 0,324 s à 100, 0,739 s à 300 et 1,15
 La vérification finale de visibilité a également identifié l’ancien tableau expert mis à jour pendant la collecte. Le serveur réserve maintenant les résultats en direct au professeur. Le paneliste conserve sa réponse personnelle et retrouve la comparaison figée après fermeture. L’intégration vérifie le refus d’agrégats avant fermeture pour deux experts, la restriction de l’histogramme étudiant jusqu’au dévoilement et l’isolation concurrente des deux bilans personnels et de la projection.
 
 Contre-épreuve HTTP sur loopback terminée aux trois tailles, avant et après. À 500, accusé p95 de 1,399 s, dévoilement de 4,748 s et bilan de 0,910 s après optimisation. Les séances de 10 et 20 cas à 100 étudiants ont confirmé les 1 000 et 2 000 copies attendues. Les huit campagnes HTTP ont rendu zéro erreur, perte ou doublon. Le dernier passage PostgreSQL couvre 36 tests réussis, dont fermeture concurrente et double accusé. Chromium a réussi 39 tests ciblés et un parcours complet avec PostgreSQL. TypeScript a réussi. Les tests unitaires ont réussi 26 contrôles, la suite PostgreSQL conditionnelle a été exécutée séparément.
+
+
+## Phase 5 réalisée
+
+À 300 étudiants, 20 questions et 14 séances par mois, l’estimation après optimisation est de 30 USD pour Netlify Pro et 25 USD pour Supabase Pro avec un projet Micro. Le modèle utilise le trafic local en collecte et une hypothèse de compute et de lectures additionnelles. Les mesures de dévoilement imposent de conserver une marge de plusieurs secondes pendant le cours. La taille de l’instance et le coût facturé restent à confirmer sur infrastructure hébergée. [Matrice, sources officielles et checklist](BUDGET.md)
