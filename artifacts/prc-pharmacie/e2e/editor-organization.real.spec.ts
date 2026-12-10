@@ -95,6 +95,19 @@ test("editor and organization real PostgreSQL regression", async ({
       role: "panel",
     });
     expect(panel.status).toBe(201);
+    await page.goto("/activity/" + panel.data.id);
+    await expect(page.getByRole("region", {name:"Accès au panel",exact:true})).toBeVisible();
+    await expect(page.locator(".access-card")).toHaveCount(0);
+    await expect(page.getByRole("region", {name:"Tester l’accès participant",exact:true})).toHaveCount(0);
+    await expect(page.locator(".professor-journey")).toHaveCount(0);
+    await expect(page.getByRole("button", {name:"Copier le lien",exact:true})).toBeVisible();
+    await page.getByText("Invitation individuelle",{exact:true}).click();
+    await page.getByLabel("Nom de l’invitation",{exact:true}).fill("Expert fictif invité");
+    await page.getByRole("button",{name:"Créer une invitation",exact:true}).click();
+    await expect(page.locator(".invitation-banner a")).toBeVisible();
+    await expect(page.locator(".invitation-banner svg title")).toHaveCount(0);
+    await page.screenshot({path:testInfo.outputPath("panel-simplifie.png"),fullPage:true});
+
     let r = await student.request.post(
       "/api/launches/" + panel.data.id + "/join",
       {
