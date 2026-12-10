@@ -93,7 +93,7 @@ export async function testServices(useLoopback = false, browserOrigin?: string) 
     name: "Cas technique fictif",
     scenario: "Scénario technique de validation, sans données de patient.",
     instructions: "Deux diagnostics distincts, cinq observations signées pour le panel.",
-    diagnostics: ["Hypothèse A", "Hypothèse B", "Hypothèse minoritaire"],
+    diagnostics: ["Hypothèse A", "Hypothèse B", "Hypothèse minoritaire", "Hypothèse D"],
     observations: Array.from({ length: 20 }, (_, i) => ({ id: randomUUID(), text: `Observation fictive ${i + 1}`, category: "Test", position: i })),
   });
   const answer = (prc: any, minority = false, count = 5) => ({

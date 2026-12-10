@@ -52,6 +52,7 @@ import {
 
 type JsonRecord = Record<string, unknown>;
 type CaseData = {
+  extended_requirements?: boolean;
   organizerName?: string;
   teachingSession?: {
     id: string;
@@ -269,12 +270,7 @@ function preserveDiagnosticIds(value: CaseData, existing: unknown): CaseData {
 }
 
 function isComplete(value: CaseData): boolean {
-  return (
-    value.name.length > 0 &&
-    value.scenario.length > 0 &&
-    value.diagnostics.length >= 2 &&
-    value.observations.some((item) => item.text.length > 0)
-  );
+  return missingCase(value).length === 0;
 }
 
 function mapPrc(row: JsonRecord) {
@@ -748,14 +744,33 @@ function caseForJoin(launch: LaunchRow, participant?: ParticipantPrincipal) {
 }
 
 function missingCase(value: CaseData): string[] {
+  const extended = value.extended_requirements;
+  const count = extended
+    ? new Set(
+        value.diagnostics
+          .map((d) =>
+            d.label.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr"),
+          )
+          .filter(Boolean),
+      ).size
+    : value.diagnostics.length;
   return [
     ...(!value.name ? ["Donnez un nom au PRC."] : []),
     ...(!value.scenario ? ["Rédigez le scénario clinique."] : []),
-    ...(value.diagnostics.length < 2
-      ? ["Ajoutez au moins deux diagnostics distincts."]
+    ...(count < (extended ? 4 : 2)
+      ? [
+          extended
+            ? "Au moins 4 diagnostics distincts, idéalement 6."
+            : "Ajoutez au moins deux diagnostics distincts.",
+        ]
       : []),
-    ...(value.observations.filter((row) => row.text.trim()).length < 5
-      ? ["Ajoutez au moins cinq observations non vides pour le panel."]
+    ...(value.observations.filter((row) => row.text.trim()).length <
+    (extended ? 20 : 5)
+      ? [
+          extended
+            ? "Au moins 20 données cliniques, idéalement 25."
+            : "Ajoutez au moins cinq observations non vides pour le panel.",
+        ]
       : []),
   ];
 }
@@ -941,15 +956,27 @@ async function launchGradeDistribution(
 
 // Only immutable, collective counts enter this bounded cache. Each response still
 // applies the current reveal mask and computes personal feedback separately.
-const closedChoices = new Map<string, ReturnType<typeof choiceAnalysisFromSnapshots>>();
+const closedChoices = new Map<
+  string,
+  ReturnType<typeof choiceAnalysisFromSnapshots>
+>();
 function frozenChoices(launch: LaunchRow, panel: PanelSnapshot) {
   if (!launch.closed_at || !launch.aggregate_snapshot) return undefined;
-  const key = [launch.id, launch.closed_at.toISOString(), launch.reference_id].join("/");
+  const key = [
+    launch.id,
+    launch.closed_at.toISOString(),
+    launch.reference_id,
+  ].join("/");
   let choices = closedChoices.get(key);
   if (!choices) {
-    choices = choiceAnalysisFromSnapshots(launch.case_snapshot,launch.aggregate_snapshot,panel);
-    if (closedChoices.size >= 8) closedChoices.delete(closedChoices.keys().next().value!);
-    closedChoices.set(key,choices);
+    choices = choiceAnalysisFromSnapshots(
+      launch.case_snapshot,
+      launch.aggregate_snapshot,
+      panel,
+    );
+    if (closedChoices.size >= 8)
+      closedChoices.delete(closedChoices.keys().next().value!);
+    closedChoices.set(key, choices);
   }
   return choices;
 }
@@ -990,7 +1017,13 @@ async function studentDiscussion(
       caseData: launch.case_snapshot,
       panel: reference.snapshot as PanelSnapshot,
       ...(comparisonVisible
-        ? { classroom: await getPanelSnapshot(launch, 1), classChoices:frozenChoices(launch,reference.snapshot as PanelSnapshot) }
+        ? {
+            classroom: await getPanelSnapshot(launch, 1),
+            classChoices: frozenChoices(
+              launch,
+              reference.snapshot as PanelSnapshot,
+            ),
+          }
         : {}),
       comparisonVisible,
       diagnosticIds,
@@ -1067,7 +1100,7 @@ async function teachingPreparation(
   for (const id of ids) {
     const r = (
       await client.query(
-        `SELECT p.current_version,p.archived_at,v.name,v.scenario,v.instructions,v.diagnostics,v.observations FROM prc_private.prcs p JOIN prc_private.prc_versions v ON v.prc_id=p.id AND v.version=p.current_version WHERE p.id=$1`,
+        `SELECT p.extended_requirements,p.current_version,p.archived_at,v.name,v.scenario,v.instructions,v.diagnostics,v.observations FROM prc_private.prcs p JOIN prc_private.prc_versions v ON v.prc_id=p.id AND v.version=p.current_version WHERE p.id=$1`,
         [id],
       )
     ).rows[0];
@@ -1158,7 +1191,7 @@ async function createLaunch(
     if (!context) await client.query("BEGIN");
     await lockPrcAccess(client, prcId, teacher.id, true);
     const prcResult = await client.query(
-      `SELECT p.owner_id, p.current_version, p.archived_at, p.is_demo, v.name, v.scenario, v.instructions, v.diagnostics, v.observations
+      `SELECT p.owner_id, p.extended_requirements, p.current_version, p.archived_at, p.is_demo, v.name, v.scenario, v.instructions, v.diagnostics, v.observations
        FROM prc_private.prcs p JOIN prc_private.prc_versions v ON v.prc_id = p.id AND v.version = p.current_version
       WHERE p.id = $1 AND prc_private.can_access_prc(p.id, $2, true)`,
       [prcId, teacher.id],
@@ -1199,7 +1232,10 @@ async function createLaunch(
       caseSnapshot.instructions =
         "Choisissez deux diagnostics distincts. Pour chaque impression clinique, sélectionnez exactement cinq données cliniques en précisant leur signe (+ ou −). Vous n’avez pas de note d’importance à attribuer : les pondérations viennent du panel fictif. Les réponses et le corrigé de cette démonstration sont fictifs.";
     }
-    const missing = missingCase(caseSnapshot);
+    const missing = missingCase({
+      ...caseSnapshot,
+      extended_requirements: prc.extended_requirements,
+    });
     if (missing.length) fail(409, missing.join(" "));
     let referenceId: string | null = null;
     if (role === "students") {
@@ -1256,7 +1292,7 @@ async function createLaunch(
         prc.owner_id,
         role,
         caseSnapshot.name,
-        randomCode(),
+        await publicCode(client),
         prc.current_version,
         JSON.stringify(caseSnapshot),
         referenceId,
@@ -1553,9 +1589,14 @@ async function participantResultsData(
     ...(workflow
       ? { panel: {}, class: {}, reference: null }
       : await visibleAggregates(launch, published)),
-    ...(workflow?.deliveryMode === "synchronous" && launch.role === "students" &&
-        process.env.PRC_REVEAL_URL && process.env.PRC_REVEAL_PUBLIC_KEY &&
-        process.env.PRC_REVEAL_KID && process.env.PRC_REVEAL_ES256_PEM ? {revealSignal:true} : {}),
+    ...(workflow?.deliveryMode === "synchronous" &&
+    launch.role === "students" &&
+    process.env.PRC_REVEAL_URL &&
+    process.env.PRC_REVEAL_PUBLIC_KEY &&
+    process.env.PRC_REVEAL_KID &&
+    process.env.PRC_REVEAL_ES256_PEM
+      ? { revealSignal: true }
+      : {}),
     guidedReview: !!workflow,
     deliveryMode: workflow?.deliveryMode ?? "synchronous",
     gradeDistribution: await launchGradeDistribution(launch),
@@ -1577,17 +1618,19 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
   const joinCode = rawJoinCode
     ? normalizeAccessCode(decodeURIComponent(rawJoinCode))
     : "";
+  const isSessionCode =
+    joinCode.startsWith("S-") || /^S[A-Z2-9]{5}$/.test(joinCode);
   const relevant =
     path.startsWith("/api/teaching-sessions") ||
     path.startsWith("/api/participant/teaching-session") ||
-    joinCode.startsWith("S-");
+    isSessionCode;
   if (!relevant) return;
   await teachingReady();
   if (path === "/api/teaching-sessions/options" && method === "GET") {
     const teacher = await requireTeacher(request);
     const rows = (
       await pool.query(
-        `SELECT p.id,p.current_version,v.name,v.scenario,v.instructions,v.diagnostics,v.observations,
+        `SELECT p.id,p.extended_requirements,p.current_version,v.name,v.scenario,v.instructions,v.diagnostics,v.observations,
       EXISTS(SELECT 1 FROM prc_private.launches l JOIN prc_private.references r ON r.launch_id=l.id WHERE l.prc_id=p.id AND l.case_version=p.current_version AND NOT l.is_trial AND r.status='validated') AS corrected
       FROM prc_private.prcs p JOIN prc_private.prc_versions v ON v.prc_id=p.id AND v.version=p.current_version
       WHERE p.archived_at IS NULL AND prc_private.can_access_prc(p.id,$1,true) ORDER BY p.updated_at DESC`,
@@ -1682,7 +1725,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
           );
       }
       const id = newId(),
-        code = `S-${randomCode()}`;
+        code = await publicCode(client, true);
       await client.query(
         "INSERT INTO prc_private.teaching_sessions(id,owner_id,name,code,role) VALUES($1,$2,$3,$4,$5)",
         [id, teacher.id, name, code, role],
@@ -1726,7 +1769,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
       client.release();
     }
   }
-  if (joinCode.startsWith("S-") && method === "GET") {
+  if (isSessionCode && method === "GET") {
     const found = (
       await pool.query<TeachingSessionRow>(
         "SELECT * FROM prc_private.teaching_sessions WHERE code=$1",
@@ -2026,7 +2069,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
             "Seule une séance étudiante peut être réutilisée dans ce parcours.",
           );
         const targetId = newId(),
-          code = `S-${randomCode()}`,
+          code = await publicCode(client, true),
           name = `${locked.session.name.slice(0, 145)} · Asynchrone`;
         await client.query(
           "INSERT INTO prc_private.teaching_sessions(id,owner_id,name,code,role,delivery_mode) VALUES($1,$2,$3,$4,'students','asynchronous')",
@@ -2056,7 +2099,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
               c.prc_id,
               c.owner_id,
               c.name,
-              randomCode(),
+              await publicCode(client),
               c.case_version,
               JSON.stringify(snapshot),
               c.reference_id,
@@ -2506,7 +2549,10 @@ async function handle(request: Request): Promise<Response> {
       if (!(await verifyPassword(currentPassword, found.rows[0].password_hash)))
         fail(401, "Mot de passe actuel invalide.");
       if (found.rows[0].must_change_password && newPassword === currentPassword)
-        fail(400, "Choisissez un mot de passe différent du mot de passe provisoire.");
+        fail(
+          400,
+          "Choisissez un mot de passe différent du mot de passe provisoire.",
+        );
       await client.query(
         "UPDATE prc_private.users SET password_hash=$1,must_change_password=false,temporary_password_ciphertext=NULL WHERE id=$2",
         [await passwordHash(newPassword), principal.id],
@@ -2560,7 +2606,12 @@ async function handle(request: Request): Promise<Response> {
       `INSERT INTO prc_private.users(id, username, role, password_hash, active, must_change_password, temporary_password_ciphertext)
        VALUES ($1, $2, 'teacher', $3, true, true, $4)
        RETURNING id, username, role, active, must_change_password, created_at`,
-      [newId(), username, await passwordHash(password), encryptTemporaryPassword(password)],
+      [
+        newId(),
+        username,
+        await passwordHash(password),
+        encryptTemporaryPassword(password),
+      ],
     );
     const row = result.rows[0];
     return send(
@@ -2576,7 +2627,9 @@ async function handle(request: Request): Promise<Response> {
     );
   }
 
-  const temporaryPasswordMatch = match(/^\/api\/teachers\/([^/]+)\/temporary-password$/);
+  const temporaryPasswordMatch = match(
+    /^\/api\/teachers\/([^/]+)\/temporary-password$/,
+  );
   if (temporaryPasswordMatch && method === "POST") {
     await requireTeacher(request, true);
     const result = await pool.query(
@@ -2587,7 +2640,9 @@ async function handle(request: Request): Promise<Response> {
     );
     if (!result.rows[0]) fail(404, "Aucun mot de passe provisoire disponible.");
     return send({
-      password: decryptTemporaryPassword(result.rows[0].temporary_password_ciphertext),
+      password: decryptTemporaryPassword(
+        result.rows[0].temporary_password_ciphertext,
+      ),
     });
   }
 
@@ -2613,7 +2668,9 @@ async function handle(request: Request): Promise<Response> {
       updates.push(`password_hash = $${values.length}`);
       updates.push("must_change_password = true");
       values.push(encryptTemporaryPassword(password));
-      updates.push(`temporary_password_ciphertext = CASE WHEN role = 'teacher' THEN $${values.length}::text END`);
+      updates.push(
+        `temporary_password_ciphertext = CASE WHEN role = 'teacher' THEN $${values.length}::text END`,
+      );
     }
     if (!updates.length) fail(400, "Aucune modification à enregistrer.");
     values.push(teacherId);
@@ -2711,7 +2768,7 @@ async function handle(request: Request): Promise<Response> {
     const query = (url.searchParams.get("q") ?? "").trim().slice(0, 160);
     const archived = url.searchParams.get("archived") === "true";
     const result = await pool.query(
-      `SELECT p.id,p.current_version,p.updated_at,p.archived_at,p.is_demo,p.owner_id,
+      `SELECT p.id,p.extended_requirements,p.current_version,p.updated_at,p.archived_at,p.is_demo,p.owner_id,
           (SELECT username FROM prc_private.users WHERE id=p.owner_id) AS owner_username,
           p.owner_id=$1 AS is_owner, prc_private.can_access_prc(p.id,$1,true) AS can_manage_sessions,
           (SELECT count(*)::int FROM prc_private.prc_collaborators c WHERE c.prc_id=p.id) AS collaborator_count, v.*,
@@ -2731,6 +2788,7 @@ async function handle(request: Request): Promise<Response> {
           }),
           archived: !!row.archived_at,
           isDemo: row.is_demo,
+          extendedRequirements: row.extended_requirements,
           workflow: {
             ...(await workflowFor(row.prc_id, row.current_version, row)),
             ...(!row.can_manage_sessions ? { panelLaunchId: null } : {}),
@@ -2907,10 +2965,11 @@ async function handle(request: Request): Promise<Response> {
   if (method === "POST" && path === "/api/prcs") {
     const teacher = await requireTeacher(request);
     const value = safePrcInput(await body(request));
+    value.extended_requirements = true;
     const prcId = newId();
     await pool.query(
       `WITH new_prc AS (
-        INSERT INTO prc_private.prcs(id, owner_id) VALUES ($1, $2)
+        INSERT INTO prc_private.prcs(id, owner_id, extended_requirements) VALUES ($1, $2, true)
       )
       INSERT INTO prc_private.prc_versions
         (prc_id, version, name, scenario, instructions, diagnostics, observations)
@@ -2947,7 +3006,7 @@ async function handle(request: Request): Promise<Response> {
     const teacher = await requireTeacher(request);
     const prcId = segment(prcMatch[1]);
     const result = await pool.query(
-      `SELECT p.id, p.current_version, p.updated_at, p.archived_at, p.is_demo, p.owner_id,
+      `SELECT p.id, p.extended_requirements, p.current_version, p.updated_at, p.archived_at, p.is_demo, p.owner_id,
           (SELECT username FROM prc_private.users WHERE id=p.owner_id) AS owner_username,
           p.owner_id=$2 AS is_owner, prc_private.can_access_prc(p.id,$2,true) AS can_manage_sessions,
           (SELECT count(*)::int FROM prc_private.prc_collaborators c WHERE c.prc_id=p.id) AS collaborator_count, v.*
@@ -2959,6 +3018,7 @@ async function handle(request: Request): Promise<Response> {
     const row = result.rows[0];
     if (!row) fail(404, "PRC introuvable.");
     const value: CaseData = {
+      extended_requirements: row.extended_requirements,
       name: row.name,
       scenario: row.scenario,
       instructions: row.instructions,
@@ -2979,6 +3039,7 @@ async function handle(request: Request): Promise<Response> {
       observations: value.observations,
       archived: !!row.archived_at,
       isDemo: row.is_demo,
+      extendedRequirements: row.extended_requirements,
       workflow: {
         ...(await workflowFor(prcId, row.current_version, value)),
         ...(!row.can_manage_sessions ? { panelLaunchId: null } : {}),
@@ -3079,7 +3140,7 @@ async function handle(request: Request): Promise<Response> {
       await client.query("BEGIN");
       await lockPrcAccess(client, prcId, teacher.id);
       const existing = await client.query(
-        `SELECT p.current_version, EXISTS (SELECT 1 FROM prc_private.prc_collaborators c WHERE c.prc_id=p.id) AS is_shared, v.name, v.scenario, v.instructions, v.diagnostics, v.observations
+        `SELECT p.extended_requirements, p.current_version, EXISTS (SELECT 1 FROM prc_private.prc_collaborators c WHERE c.prc_id=p.id) AS is_shared, v.name, v.scenario, v.instructions, v.diagnostics, v.observations
            FROM prc_private.prcs p
            JOIN prc_private.prc_versions v ON v.prc_id = p.id AND v.version = p.current_version
           WHERE p.id = $1 AND prc_private.can_access_prc(p.id,$2) FOR UPDATE OF p`,
@@ -3087,6 +3148,7 @@ async function handle(request: Request): Promise<Response> {
       );
       if (!existing.rows[0]) fail(404, "PRC introuvable.");
       const prior = existing.rows[0];
+      value.extended_requirements = prior.extended_requirements;
       if (
         (prior.is_shared || input.version !== undefined) &&
         (!Number.isInteger(input.version) ||
@@ -3215,7 +3277,7 @@ async function handle(request: Request): Promise<Response> {
             source.owner_id,
             source.role,
             `${source.name.slice(0, 150)} · Essai`,
-            randomCode(),
+            await publicCode(client),
             source.case_version,
             JSON.stringify(snapshot),
             source.reference_id,
@@ -4407,8 +4469,11 @@ async function handle(request: Request): Promise<Response> {
 
   if (path === "/api/participant/reveal-ticket" && method === "GET") {
     const { participant, launch } = await participantContext(request);
-    if (launch.id !== url.searchParams.get("launch") || participant.role !== "students" ||
-        launch.case_snapshot.studentWorkflow?.deliveryMode !== "synchronous")
+    if (
+      launch.id !== url.searchParams.get("launch") ||
+      participant.role !== "students" ||
+      launch.case_snapshot.studentWorkflow?.deliveryMode !== "synchronous"
+    )
       fail(403, "Ce signal appartient à une autre activité.");
     return send({ ticket: revealTicket(launch.id) });
   }
@@ -4426,13 +4491,29 @@ async function handle(request: Request): Promise<Response> {
   fail(404, "Cette route n’existe pas.");
 }
 
-function randomCode(): string {
+async function publicCode(
+  client: PoolClient,
+  session = false,
+): Promise<string> {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const bytes = randomBytesBase64().replace(/[-_]/g, "");
-  return Array.from(bytes)
-    .slice(0, 8)
-    .map((character) => alphabet[character.charCodeAt(0) % alphabet.length])
-    .join("");
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const bytes = randomBytes(6);
+    const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join(
+      "",
+    );
+    const candidate = session ? "S" + code.slice(1) : code;
+    if (!session && candidate.startsWith("S")) continue;
+    await client.query("SELECT pg_advisory_xact_lock(14710, hashtext($1))", [
+      candidate,
+    ]);
+    const table = session ? "teaching_sessions" : "launches";
+    const existing = await client.query(
+      `SELECT 1 FROM prc_private.${table} WHERE code=$1`,
+      [candidate],
+    );
+    if (!existing.rowCount) return candidate;
+  }
+  return fail(503, "Réessayez la création du code de séance.");
 }
 
 function randomBytesBase64(): string {
