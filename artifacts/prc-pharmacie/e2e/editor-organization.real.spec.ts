@@ -120,6 +120,9 @@ test("editor and organization real PostgreSQL regression", async ({
       },
     );
     expect(r.ok()).toBeTruthy();
+    await student.goto("/participant");
+    await expect(student.getByText(/commencez par les données en faveur/).first()).toBeVisible();
+    await expect(student.getByText(/réduisent la probabilité/).first()).toBeVisible();
     const answer = {
       revision: 0,
       mainDiagnosticId: doc.data.diagnostics[0].id,
@@ -204,6 +207,9 @@ test("editor and organization real PostgreSQL regression", async ({
     await page
       .getByRole("button", { name: "Présenter le cas", exact: true })
       .click();
+    await page.getByRole("button", {name:"Ouvrir les réponses",exact:true}).click();
+    await expect(learner.getByText(/commencez par les données en faveur/).first()).toBeVisible({timeout:12000});
+    await expect(learner.getByText(/orientent vers un autre diagnostic/).first()).toBeVisible();
     page.once("dialog", (d) => d.accept());
     await page
       .getByRole("button", { name: "Supprimer la séance", exact: true })
