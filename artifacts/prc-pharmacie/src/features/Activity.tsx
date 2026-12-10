@@ -30,7 +30,6 @@ import {
 } from "../app/ui";
 import { dateLabel, getError } from "../app/utils";
 import "./activity.css";
-import { ProfessorJourney } from "./ProfessorJourney";
 import { GradeDistribution } from "./GradeDistribution";
 import { StudentChoiceAnalysis } from "./StudentChoiceAnalysis";
 import { RevealedClinicalHistograms } from "./ChoiceHistograms";
@@ -556,35 +555,14 @@ export function ActivityPage({
         title={name}
         aside={<Status value={l.status} phase={l.liveSession?.phase} />}
       />
-      {l.role === "panel" && !l.isTrial && !embedded && (
-        <ProfessorJourney
-          compact
-          step={validated ? "students" : closed ? "reference" : "panel"}
-        >
-          {validated && (
-            <Link
-              className="btn btn-primary"
-              href={`/seances?new=1&prcId=${encodeURIComponent(l.prcId)}`}
-              onClick={(event) => {
-                if (rubricDirty) {
-                  event.preventDefault();
-                  setError(
-                    "Enregistrez le barème modifié avant de préparer la séance.",
-                  );
-                }
-              }}
-            >
-              Préparer une séance avec ce PRC
-            </Link>
-          )}
-        </ProfessorJourney>
+      {l.role !== "panel" && (
+        <p className="activity-context">
+          {l.role === "panel" ? "Panel d’experts" : "Groupe étudiant"} ·{" "}
+          {dateLabel(l.createdAt)}
+          {l.isTrial &&
+            " · Les copies de cet essai ne peuvent pas devenir un corrigé réel."}
+        </p>
       )}
-      <p className="activity-context">
-        {l.role === "panel" ? "Panel d’experts" : "Groupe étudiant"} ·{" "}
-        {dateLabel(l.createdAt)}
-        {l.isTrial &&
-          " · Les copies de cet essai ne peuvent pas devenir un corrigé réel."}
-      </p>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -592,10 +570,12 @@ export function ActivityPage({
       )}
       {!liveSession && (
         <div className="activity-info">
-          <div>
-            <span>CODE D’ACCÈS</span>
-            <b className="mono">{displayCode}</b>
-          </div>
+          {l.role !== "panel" && (
+            <div>
+              <span>CODE D’ACCÈS</span>
+              <b className="mono">{displayCode}</b>
+            </div>
+          )}
           <div>
             <span>PARTICIPANTS AYANT REJOINT</span>
             <b>{participants}</b>
@@ -604,10 +584,12 @@ export function ActivityPage({
             <span>SOUMISSIONS</span>
             <b>{submitted}</b>
           </div>
-          <div>
-            <span>NON SOUMISES</span>
-            <b>{unsent}</b>
-          </div>
+          {l.role !== "panel" && (
+            <div>
+              <span>NON SOUMISES</span>
+              <b>{unsent}</b>
+            </div>
+          )}
         </div>
       )}
       {closed && l.case && (
@@ -661,17 +643,19 @@ export function ActivityPage({
       {(!liveSession || (closed && l.role === "panel" && validated)) && (
         <section className="next-command panel-card">
           <div>
-            <div className="eyebrow">PROCHAINE ÉTAPE</div>
+            {l.role !== "panel" && (
+              <div className="eyebrow">PROCHAINE ÉTAPE</div>
+            )}
             <h2>
               {asynchronous
                 ? "Les étudiants consultent leur corrigé dès la soumission"
                 : guided && !closed
                   ? "Terminer le temps de réponse, puis comparer les impressions cliniques"
                   : !closed
-                    ? "Recueillir les copies, puis fermer la collecte"
+                    ? "Collecte du panel"
                     : l.role === "panel"
                       ? validated
-                        ? "Le corrigé est validé : lancez un groupe étudiant depuis le PRC"
+                        ? "Corrigé validé"
                         : reference?.status === "draft"
                           ? "Consulter les distributions et valider le corrigé"
                           : "Générer le corrigé à partir du panel fermé"
@@ -691,7 +675,7 @@ export function ActivityPage({
           )}
           {closed && l.role === "panel" && validated && (
             <Link
-              href={`/prc/${l.prcId}`}
+              href={`/seances?new=1&prcId=${encodeURIComponent(l.prcId)}`}
               className="btn btn-primary"
               onClick={(event) => {
                 if (rubricDirty) {
@@ -702,17 +686,32 @@ export function ActivityPage({
                 }
               }}
             >
-              Lancer avec les étudiants
+              Préparer une séance
             </Link>
           )}
         </section>
       )}
-      {liveSession && liveSession.phase !== "lobby" && (
+      {l.role !== "panel" && liveSession && liveSession.phase !== "lobby" && (
         <Btn kind="outline" onClick={toggleAccess}>
           {showAccess ? "Masquer le code d’accès" : "Afficher le code d’accès"}
         </Btn>
       )}
-      {(!liveSession || liveSession.phase === "lobby" || showAccess) &&
+      {l.role === "panel" && !closed && (
+        <section
+          className="panel-card panel-access"
+          aria-label="Accès au panel"
+        >
+          <h2>Lien à envoyer au panel</h2>
+          <p>
+            <a href={accessUrl}>{accessUrl}</a>
+          </p>
+          <Btn kind="outline" onClick={() => copy(accessUrl)}>
+            <Copy size={15} /> Copier le lien
+          </Btn>
+        </section>
+      )}
+      {l.role !== "panel" &&
+        (!liveSession || liveSession.phase === "lobby" || showAccess) &&
         (l.role === "students" || !closed || showAccess) && (
           <section className="access-card">
             <QRCodeSVG
@@ -760,7 +759,7 @@ export function ActivityPage({
             name={name}
           />
         )}
-      {!embedded && !l.isTrial && (
+      {l.role !== "panel" && !embedded && !l.isTrial && (
         <TestParticipantAccess
           key={launchId}
           launchId={launchId}
@@ -768,12 +767,8 @@ export function ActivityPage({
         />
       )}
       {l.role === "panel" && !closed && !l.teachingSession && !embedded && (
-        <section className="panel-card">
-          <h2>Invitation individuelle (facultative)</h2>
-          <p>
-            Pour un expert à distance, créez un lien personnel qui permet de
-            retrouver sa copie depuis un autre navigateur. Aucun compte à créer.
-          </p>
+        <details className="panel-card">
+          <summary>Invitation individuelle</summary>
           <form
             className="invitation-form"
             onSubmit={(e) => {
@@ -792,16 +787,10 @@ export function ActivityPage({
               <Users size={15} /> Créer une invitation
             </Btn>
           </form>
-        </section>
+        </details>
       )}
       {invitation && (
         <section className="invitation-banner">
-          <QRCodeSVG
-            value={new URL(invitation.url, window.location.origin).toString()}
-            size={108}
-            level="M"
-            title="Invitation individuelle au panel"
-          />
           <div>
             <b>Invitation individuelle créée</b>
             <p>
