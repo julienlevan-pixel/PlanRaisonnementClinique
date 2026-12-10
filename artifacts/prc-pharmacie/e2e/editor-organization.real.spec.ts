@@ -15,6 +15,7 @@ test("editor and organization real PostgreSQL regression", async ({
   try {
     const page = await owner.newPage(),
       student = await guest.newPage();
+    await page.clock.install();
     await page.goto("/login");
     await page
       .getByLabel("Identifiant", { exact: true })
@@ -171,6 +172,18 @@ test("editor and organization real PostgreSQL regression", async ({
     ).toBeTruthy();
     expect((await foreign.request.get("/api" + panelPath)).status()).toBe(404);
     await foreign.close();
+    await page.reload();
+    await expect(prelim.locator(".aggregate-denominators b")).toHaveText("0");
+    let pollingReads = 0;
+    page.on("request", (request) => {
+      if (
+        request.method() === "GET" &&
+        request
+          .url()
+          .includes("/api/launches/" + panel.data.id + "?includePanel=1")
+      )
+        pollingReads++;
+    });
     let r = await student.request.post(
       "/api/launches/" + panel.data.id + "/join",
       {
@@ -283,9 +296,21 @@ test("editor and organization real PostgreSQL regression", async ({
     ).toBe(1);
     expect(JSON.stringify(aggregate)).not.toContain("Expert fictif");
     expect(JSON.stringify(aggregate)).not.toContain("participant_id");
+    expect(pollingReads).toBe(0);
+    await page.clock.fastForward(60000);
     await expect(prelim.locator(".aggregate-denominators b")).toHaveText("1", {
       timeout: 12000,
     });
+    expect(pollingReads).toBe(1);
+    const combined = (
+      await api(
+        "/launches/" + panel.data.id + "?includePanel=1",
+        undefined,
+        "GET",
+      )
+    ).data;
+    expect(combined.submissionCount).toBe(1);
+    expect(combined.panelPreview.totalSubmissions).toBe(1);
     expect((await student.request.get("/api" + panelPath)).status()).toBe(409);
     const privateResult = await (
       await student.request.get("/api/participant/results")

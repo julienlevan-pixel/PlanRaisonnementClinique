@@ -360,21 +360,24 @@ export function ActivityPage({
   const qc = useQueryClient();
   const launch = useQuery({
     queryKey: ["activity", launchId],
-    queryFn: () => api<any>(`/api/launches/${launchId}`),
+    queryFn: () => api<any>(`/api/launches/${launchId}?includePanel=1`),
     enabled: !!launchId,
     refetchInterval: (query) =>
-      visible && query.state.data?.status === "open" ? 5000 : false,
+      visible && query.state.data?.status === "open"
+        ? query.state.data.role === "panel"
+          ? 60000
+          : 5000
+        : false,
     refetchIntervalInBackground: false,
   });
   const l = launch.data;
   const panel = useQuery({
     queryKey: ["activity-panel", launchId],
     queryFn: () => api<Aggregate>(`/api/launches/${launchId}/panel-results`),
-    enabled: !!l && l.role === "panel",
-    refetchInterval: visible && l?.status === "open" ? 5000 : false,
-    refetchIntervalInBackground: false,
+    enabled: !!l && l.role === "panel" && l.status !== "open",
     retry: false,
   });
+  const panelData = l?.status === "open" ? l.panelPreview : panel.data;
   const results = useQuery({
     queryKey: ["activity-results", launchId],
     queryFn: () => api<any>(`/api/launches/${launchId}/results`),
@@ -836,10 +839,10 @@ export function ActivityPage({
               transmises.
             </p>
           )}
-          {(panel.isPending && l.role === "panel") ||
+          {(panel.isPending && l.role === "panel" && closed) ||
           (results.isPending && l.role === "students") ? (
             <Loading />
-          ) : (panel.isError && l.role === "panel") ||
+          ) : (panel.isError && l.role === "panel" && closed) ||
             (results.isError && l.role === "students") ? (
             <ErrorBox
               message="Les distributions n’ont pas pu être chargées."
@@ -850,7 +853,7 @@ export function ActivityPage({
             />
           ) : (
             <AggregateComparison
-              panel={l.role === "panel" ? panel.data : results.data?.panel}
+              panel={l.role === "panel" ? panelData : results.data?.panel}
               classroom={
                 l.role === "students" ? results.data?.class : undefined
               }

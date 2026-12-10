@@ -3330,6 +3330,11 @@ async function handle(request: Request): Promise<Response> {
     const reference = await launchReference(launch);
     return send({
       ...mapLaunch(launch, counts),
+      ...(url.searchParams.get("includePanel") === "1" &&
+      launch.role === "panel" &&
+      launch.status === "open"
+        ? { panelPreview: await getPanelSnapshot(launch, 1) }
+        : {}),
       reveals: launch.reveals,
       referenceStatus: reference?.status ?? null,
       reference: mapReference(reference, launch.case_snapshot),
