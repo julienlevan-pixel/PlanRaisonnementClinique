@@ -1011,6 +1011,20 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
         : savedAt
           ? `Enregistré par le serveur à ${new Date(savedAt).toLocaleTimeString("fr-CA", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
           : "Copie ouverte — aucune modification en attente";
+  const scenarioCard = (
+    <section className="scenario-card">
+      <div className="eyebrow">SITUATION CLINIQUE</div>
+      {joinInfo.scenario.split(/\n\s*\n/).map((paragraph, index) => (
+        <p key={index}>{paragraph}</p>
+      ))}
+      {joinInfo.role !== "panel" && joinInfo.instructions && (
+        <div className="instructions">
+          <b>Consignes</b>
+          <p>{joinInfo.instructions}</p>
+        </div>
+      )}
+    </section>
+  );
   return (
     <div className="participant-layout">
       <ParticipantTop label="Votre copie privée" />
@@ -1026,24 +1040,29 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
             !joinInfo.isTrial
           }
         />
-        <ParticipantProgress
-          expert={joinInfo.role === "panel"}
-          asynchronous={joinInfo.deliveryMode === "asynchronous"}
-          session={liveSession}
-          submitted={submitted}
-          closed={status !== "open"}
-          hasNextCase={
-            joinInfo.teachingSession
-              ? joinInfo.teachingSession.position <
-                joinInfo.teachingSession.total - 1
-              : undefined
-          }
-        />
-        <div className="participant-response-tools">
-          <CaseQuickAccess
-            data={joinInfo}
-            disabled={preparingReview || submitting || !!review}
+        {joinInfo.role === "panel" && scenarioCard}
+        {joinInfo.role !== "panel" && (
+          <ParticipantProgress
+            expert={false}
+            asynchronous={joinInfo.deliveryMode === "asynchronous"}
+            session={liveSession}
+            submitted={submitted}
+            closed={status !== "open"}
+            hasNextCase={
+              joinInfo.teachingSession
+                ? joinInfo.teachingSession.position <
+                  joinInfo.teachingSession.total - 1
+                : undefined
+            }
           />
+        )}
+        <div className="participant-response-tools">
+          {joinInfo.role !== "panel" && (
+            <CaseQuickAccess
+              data={joinInfo}
+              disabled={preparingReview || submitting || !!review}
+            />
+          )}
           <span className="participant-response-progress">
             Principale : {draft.mainChoices.length}/5 · Alternative :{" "}
             {draft.alternativeChoices.length}/5
@@ -1066,16 +1085,7 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
             serverNow={stateQuery.data?.serverNow}
           />
         )}
-        <section className="scenario-card">
-          <div className="eyebrow">SITUATION CLINIQUE</div>
-          <p>{joinInfo.scenario}</p>
-          {joinInfo.instructions && (
-            <div className="instructions">
-              <b>Consignes</b>
-              <p>{joinInfo.instructions}</p>
-            </div>
-          )}
-        </section>
+        {joinInfo.role !== "panel" && scenarioCard}
         <div
           className="participant-save-state"
           role="status"
@@ -1598,21 +1608,33 @@ export function ParticipantResults({
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
   });
-  const activeLaunch = !reviewing && visible && online && results.data?.role === "students" &&
-    results.data.revealSignal && results.data.guidedReview && results.data.deliveryMode === "synchronous" &&
-    results.data.status !== "published" ? results.data.case.launchId : undefined;
+  const activeLaunch =
+    !reviewing &&
+    visible &&
+    online &&
+    results.data?.role === "students" &&
+    results.data.revealSignal &&
+    results.data.guidedReview &&
+    results.data.deliveryMode === "synchronous" &&
+    results.data.status !== "published"
+      ? results.data.case.launchId
+      : undefined;
   const { refetch: refreshResults } = results;
   const reconcile = useCallback(async () => {
-    const current = await refreshResults({cancelRefetch:true});
-    if (activeLaunch && current.data && current.data.case.launchId !== activeLaunch)
+    const current = await refreshResults({ cancelRefetch: true });
+    if (
+      activeLaunch &&
+      current.data &&
+      current.data.case.launchId !== activeLaunch
+    )
       window.location.replace("/participant");
   }, [activeLaunch, refreshResults]);
-  const connected = useRevealSignal(activeLaunch,reconcile);
+  const connected = useRevealSignal(activeLaunch, reconcile);
   const reportConnection = useContext(SetRevealConnected);
   useEffect(() => {
     reportConnection(connected);
     return () => reportConnection(false);
-  }, [connected,reportConnection]);
+  }, [connected, reportConnection]);
   const waiting =
     results.data?.role === "panel"
       ? !results.data.panel.referenceVisible
@@ -1622,7 +1644,8 @@ export function ParticipantResults({
     queryKey: ["/api/participant/state"],
     queryFn: () => api<ActivityState>("/api/participant/state"),
     enabled:
-      !reviewing && !connected &&
+      !reviewing &&
+      !connected &&
       !!results.data &&
       online &&
       visible &&
@@ -1834,9 +1857,12 @@ export function ParticipantResults({
             ownScore={submitted ? data.score : null}
           />
         )}
-        {role === "panel" && submitted && data.status !== "open" && data.expertPanel && (
-          <ExpertComparison data={data} panel={data.expertPanel} />
-        )}
+        {role === "panel" &&
+          submitted &&
+          data.status !== "open" &&
+          data.expertPanel && (
+            <ExpertComparison data={data} panel={data.expertPanel} />
+          )}
         {!data.guidedReview && (
           <AggregateSummary
             title="Référence du panel révélée"
