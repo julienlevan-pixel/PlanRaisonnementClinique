@@ -35,6 +35,7 @@ export function Btn({
   kind = "primary",
   disabled,
   type = "button",
+  form,
   className = "",
 }: {
   children: ReactNode;
@@ -42,11 +43,13 @@ export function Btn({
   kind?: "primary" | "outline" | "quiet" | "danger";
   disabled?: boolean;
   type?: "button" | "submit";
+  form?: string;
   className?: string;
 }) {
   return (
     <button
       type={type}
+      form={form}
       onClick={onClick}
       disabled={disabled}
       data-testid={`button-${String(children)

@@ -29,6 +29,7 @@ type DashboardRow = {
 function DashboardList({
   title,
   newLabel,
+  newHref,
   listHref,
   allLabel,
   empty,
@@ -39,6 +40,7 @@ function DashboardList({
 }: {
   title: string;
   newLabel: string;
+  newHref: string;
   listHref: string;
   allLabel?: string;
   empty: string;
@@ -51,7 +53,7 @@ function DashboardList({
     <section className="panel-card dashboard-list" aria-label={title}>
       <header>
         <h2>{title}</h2>
-        <Link href={`${listHref}?new=1`} className="btn btn-outline">
+        <Link href={newHref} className="btn btn-outline">
           <Plus size={16} aria-hidden="true" /> {newLabel}
         </Link>
       </header>
@@ -110,6 +112,7 @@ export function Dashboard() {
       <DashboardList
         title="Mes séances"
         newLabel="Nouvelle séance"
+        newHref="/seances?new=1"
         listHref="/seances"
         allLabel={
           orderedSessions.length > sessionLimit
@@ -132,6 +135,7 @@ export function Dashboard() {
       <DashboardList
         title="Mes cas"
         newLabel="Nouveau PRC"
+        newHref="/prc/new"
         listHref="/prcs"
         allLabel="Voir tous mes cas"
         empty="Aucun cas dans votre bibliothèque."

@@ -21,15 +21,7 @@ import {
 } from "@workspace/api-client-react";
 import type { AppActions } from "../app/actions";
 import { api } from "../app/api";
-import {
-  Btn,
-  Empty,
-  ErrorBox,
-  Input,
-  Loading,
-  SectionTitle,
-  Shell,
-} from "../app/ui";
+import { Btn, ErrorBox, Loading, SectionTitle, Shell } from "../app/ui";
 import { dateLabel, getError } from "../app/utils";
 import { PasswordNotice } from "./Auth";
 import { Dashboard } from "./Dashboard";
@@ -44,7 +36,7 @@ import "./library-editor.css";
 import "./public-home.css";
 
 type LibraryOperation = {
-  kind: "duplicate" | "archive" | "restore" | "delete" | "demo" | "launch";
+  kind: "duplicate" | "archive" | "restore" | "delete" | "launch";
   id?: string;
   role?: "panel" | "students";
 };
@@ -64,22 +56,12 @@ export function Home({
   const [search, setSearch] = useState("");
   const [querySearch, setQuerySearch] = useState("");
   const [archived, setArchived] = useState(false);
-  const [name, setName] = useState("");
   const [code, setCode] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [demoProgress, setDemoProgress] = useState("");
   const publicDemoDetails = useRef<HTMLDetailsElement>(null);
   const [, navigate] = useLocation();
   const cache = useQueryClient();
-  useEffect(() => {
-    if (
-      view === "library" &&
-      new URLSearchParams(window.location.search).get("new") === "1"
-    )
-      setCreateOpen(true);
-  }, [view]);
   useEffect(() => {
     const timer = window.setTimeout(() => setQuerySearch(search.trim()), 250);
     return () => window.clearTimeout(timer);
@@ -97,33 +79,6 @@ export function Home({
   });
   const operation = useMutation({
     mutationFn: async (command: LibraryOperation) => {
-      if (command.kind === "demo") {
-        setDemoProgress("Préparation de votre démonstration…");
-        for (let attempt = 0; attempt < 20; attempt++) {
-          const result = await api<{
-            prcId: string;
-            pending?: boolean;
-            progress?: {
-              expertsSubmitted: number;
-              totalExperts: number;
-              studentsSubmitted: number;
-              totalStudents: number;
-            };
-          }>("/api/demo", "POST", {});
-          if (!result.pending) {
-            setDemoProgress("Démonstration prête");
-            return result;
-          }
-          setDemoProgress(
-            result.progress
-              ? `Préparation : ${result.progress.expertsSubmitted}/${result.progress.totalExperts} experts et ${result.progress.studentsSubmitted}/${result.progress.totalStudents} copies étudiantes.`
-              : "Préparation de la prochaine étape…",
-          );
-        }
-        throw new Error(
-          "La préparation est enregistrée mais doit être poursuivie. Cliquez à nouveau sur la démonstration pour reprendre.",
-        );
-      }
       if (command.kind === "duplicate")
         return api<{ id: string }>(
           `/api/prcs/${command.id}/duplicate`,
@@ -152,14 +107,12 @@ export function Home({
         cache.removeQueries({ queryKey: ["prc-sharing", command.id] });
       }
       cache.invalidateQueries({ queryKey: ["library"] });
-      if (command.kind === "demo") navigate(`/prc/${result.prcId}`);
       if (command.kind === "duplicate") navigate(`/prc/${result.id}`);
       if (command.kind === "launch") navigate(`/activity/${result.id}`);
     },
     onError: (cause) => {
       setError(getError(cause));
       setNotice("");
-      setDemoProgress("");
     },
   });
   const next = (prc: PrcSummary) => {
@@ -182,33 +135,6 @@ export function Home({
     const normalized = normalizeAccessCode(code);
     if (normalized) navigate(`/join/${encodeURIComponent(normalized)}`);
   };
-  const create = (event: FormEvent) => {
-    event.preventDefault();
-    setError("");
-    actions.createPrc.mutate(
-      {
-        data: {
-          name,
-          scenario: "",
-          instructions:
-            "Choisissez deux diagnostics distincts. Pour chaque impression clinique, retenez les données discriminantes et indiquez si elles sont en faveur (+) ou en défaveur (−).",
-          diagnostics: [],
-          observations: [],
-        },
-      },
-      {
-        onSuccess: (prc) => {
-          cache.invalidateQueries({ queryKey: ["library"] });
-          setCreateOpen(false);
-          navigate(`/prc/${prc.id}`);
-        },
-        onError: (cause) => {
-          setError(getError(cause));
-          setDemoProgress("");
-        },
-      },
-    );
-  };
   if (current.isLoading)
     return (
       <div className="auth-page">
@@ -216,6 +142,12 @@ export function Home({
       </div>
     );
   if (!user && view === "library") return <Redirect to="/login" />;
+  if (
+    canWork &&
+    view === "library" &&
+    new URLSearchParams(window.location.search).get("new") === "1"
+  )
+    return <Redirect to="/prc/new" />;
   if (!user)
     return (
       <div className="public-prc-home">
@@ -348,278 +280,213 @@ export function Home({
     <Shell user={user} actions={actions}>
       {user.mustChangePassword && <PasswordNotice actions={actions} />}
       <SectionTitle
-        eyebrow={view === "library" ? "BIBLIOTHÈQUE" : undefined}
         title={view === "library" ? "Mes PRC" : `Bonjour, ${user.username}`}
         aside={
-          view === "library" && (
-            <Btn
-              disabled={!canWork}
-              onClick={() => setCreateOpen((value) => !value)}
-            >
-              <Plus size={16} /> Nouveau PRC
-            </Btn>
+          view === "library" &&
+          canWork && (
+            <Link href="/prc/new" className="btn btn-primary">
+              <Plus size={16} aria-hidden="true" /> Nouveau PRC
+            </Link>
           )
         }
       />
-      {view === "library" && (
-        <p className="intro-copy">
-          Vos cas et ceux partagés avec vous. Préparez le contenu, collaborez et
-          retrouvez les versions conservées.
-        </p>
-      )}
       {error && (
         <div className="form-error" role="alert">
           {error}
         </div>
       )}
       {notice && <p role="status">{notice}</p>}
-      {view === "library" && createOpen && (
-        <form className="inline-create" onSubmit={create}>
-          <Input
-            label="Nom du PRC"
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Ex. Toux"
-            maxLength={160}
-          />
-          <Btn type="submit" disabled={actions.createPrc.isPending}>
-            Créer le brouillon
-          </Btn>
-          <Btn kind="quiet" onClick={() => setCreateOpen(false)}>
-            Annuler
-          </Btn>
-        </form>
-      )}
       {canWork &&
         (view === "library" ? (
-          <>
-            <section className="panel-card library-demo">
-              <div>
-                <div className="eyebrow">DÉMONSTRATION — DONNÉES FICTIVES</div>
-                <h2>Un exemple complet : Toux</h2>
-                <p>
-                  20 observations, dix experts simulés, un corrigé généré et des
-                  copies étudiantes. Votre exemple reste isolé des activités
-                  réelles et des autres enseignants.
-                </p>
-                {demoProgress && <p role="status">{demoProgress}</p>}
-              </div>
-              <Btn
-                kind="outline"
-                disabled={operation.isPending}
-                onClick={() => operation.mutate({ kind: "demo" })}
-              >
-                <FlaskConical size={16} /> Ouvrir ma démonstration Toux
-              </Btn>
-            </section>
-            <section className="panel-card cas-panel">
-              <div className="panel-heading">
-                <div>
-                  <div className="eyebrow">BIBLIOTHÈQUE</div>
-                  <h2>Mes PRC</h2>
-                </div>
-                <span className="count">{prcs.data?.length ?? "—"}</span>
-              </div>
-              <div className="library-toolbar">
-                <label className="library-search">
-                  <Search size={16} />
-                  <span className="sr-only">Rechercher un PRC</span>
-                  <input
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Rechercher un PRC…"
-                  />
-                </label>
-                <div className="library-tabs" aria-label="État des PRC">
-                  <button
-                    type="button"
-                    aria-pressed={!archived}
-                    onClick={() => setArchived(false)}
-                  >
-                    Actifs
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={archived}
-                    onClick={() => setArchived(true)}
-                  >
-                    Archives
-                  </button>
-                </div>
-              </div>
-              {prcs.isLoading ? (
-                <Loading label="Chargement des PRC…" />
-              ) : prcs.isError ? (
-                <ErrorBox
-                  message={getError(prcs.error)}
-                  retry={() => prcs.refetch()}
+          <section
+            className="panel-card cas-panel"
+            aria-label="Bibliothèque de PRC"
+          >
+            <div className="library-toolbar">
+              <label className="library-search">
+                <Search size={16} />
+                <span className="sr-only">Rechercher un PRC</span>
+                <input
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                  placeholder="Rechercher un PRC…"
                 />
-              ) : prcs.data?.length ? (
-                <div className="library-cards">
-                  {prcs.data.map((prc) => (
-                    <article className="library-case" key={prc.id}>
-                      <div className="library-case-heading">
-                        <Link
-                          href={`/prc/${prc.id}`}
-                          data-testid={`link-prc-${prc.id}`}
-                        >
-                          <h3>{prc.name || "PRC sans nom"}</h3>
-                        </Link>
-                        {prc.isDemo && (
-                          <span className="demo-badge">Données fictives</span>
-                        )}
-                        {prc.shared && (
-                          <span className="demo-badge">
-                            {prc.permissions?.share === false
-                              ? `Partagé par ${prc.ownerUsername}`
-                              : "En collaboration"}
-                          </span>
-                        )}
-                        {prc.archived && (
-                          <span className="demo-badge">Archivé</span>
-                        )}
-                      </div>
-                      <p className="library-meta">
-                        Modifié le {dateLabel(prc.updatedAt)} ·{" "}
-                        {prc.launchCount} lancement
-                        {prc.launchCount === 1 ? "" : "s"}
-                      </p>
-                      {prc.workflow?.missing?.length ? (
-                        <ul
-                          className="library-prerequisites"
-                          aria-label="À compléter"
-                        >
-                          {prc.workflow.missing.map((missing) => (
-                            <li key={missing}>{missing}</li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="library-stage">
-                          {prc.workflow?.step === "students"
-                            ? "Corrigé validé : prêt pour un nouveau groupe."
-                            : prc.workflow?.step === "reference"
-                              ? "Le panel est recueilli : établissez votre corrigé."
-                              : "Le questionnaire peut être proposé au panel."}
-                        </p>
+              </label>
+              <div className="library-tabs" aria-label="État des PRC">
+                <button
+                  type="button"
+                  aria-pressed={!archived}
+                  onClick={() => setArchived(false)}
+                >
+                  Actifs
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={archived}
+                  onClick={() => setArchived(true)}
+                >
+                  Archives
+                </button>
+              </div>
+            </div>
+            {prcs.isLoading ? (
+              <Loading label="Chargement des PRC…" />
+            ) : prcs.isError ? (
+              <ErrorBox
+                message={getError(prcs.error)}
+                retry={() => prcs.refetch()}
+              />
+            ) : prcs.data?.length ? (
+              <div className="library-cards">
+                {prcs.data.map((prc) => (
+                  <article className="library-case" key={prc.id}>
+                    <div className="library-case-heading">
+                      <Link
+                        href={`/prc/${prc.id}`}
+                        data-testid={`link-prc-${prc.id}`}
+                      >
+                        <h3>{prc.name || "PRC sans nom"}</h3>
+                      </Link>
+                      {prc.isDemo && (
+                        <span className="demo-badge">Données fictives</span>
                       )}
-                      <div className="library-case-actions">
-                        {prc.archived ? (
-                          prc.permissions?.archive === false ? (
-                            <span>PRC archivé</span>
-                          ) : (
-                            <Btn
-                              kind="outline"
-                              disabled={operation.isPending}
-                              onClick={() =>
-                                operation.mutate({
-                                  kind: "restore",
-                                  id: prc.id,
-                                })
-                              }
-                            >
-                              Restaurer le PRC
-                            </Btn>
-                          )
+                      {prc.shared && (
+                        <span className="demo-badge">
+                          {prc.permissions?.share === false
+                            ? `Partagé par ${prc.ownerUsername}`
+                            : "En collaboration"}
+                        </span>
+                      )}
+                      {prc.archived && (
+                        <span className="demo-badge">Archivé</span>
+                      )}
+                    </div>
+                    <p className="library-meta">
+                      Modifié le {dateLabel(prc.updatedAt)} · {prc.launchCount}{" "}
+                      lancement
+                      {prc.launchCount === 1 ? "" : "s"}
+                    </p>
+                    {prc.workflow?.missing?.length ? (
+                      <ul
+                        className="library-prerequisites"
+                        aria-label="À compléter"
+                      >
+                        {prc.workflow.missing.map((missing) => (
+                          <li key={missing}>{missing}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="library-stage">
+                        {prc.workflow?.step === "students"
+                          ? "Corrigé validé : prêt pour un nouveau groupe."
+                          : prc.workflow?.step === "reference"
+                            ? "Le panel est recueilli : établissez votre corrigé."
+                            : "Le questionnaire peut être proposé au panel."}
+                      </p>
+                    )}
+                    <div className="library-case-actions">
+                      {prc.archived ? (
+                        prc.permissions?.archive === false ? (
+                          <span>PRC archivé</span>
                         ) : (
                           <Btn
                             kind="outline"
                             disabled={operation.isPending}
-                            onClick={() => next(prc)}
-                          >
-                            {prc.permissions?.manageSessions === false
-                              ? "Modifier le PRC"
-                              : workflowLabel(
-                                  prc.workflow?.step || "prepare",
-                                )}{" "}
-                            <ArrowRight size={15} />
-                          </Btn>
-                        )}
-                        <Link
-                          className="library-text-link"
-                          href={`/prc/${prc.id}`}
-                        >
-                          Modifier / historique
-                        </Link>
-                        <details className="library-more">
-                          <summary>Autres actions</summary>
-                          <button
-                            type="button"
-                            disabled={operation.isPending}
                             onClick={() =>
                               operation.mutate({
-                                kind: "duplicate",
+                                kind: "restore",
                                 id: prc.id,
                               })
                             }
                           >
-                            <Copy size={14} /> Dupliquer
-                          </button>
-                          {!prc.archived &&
-                            prc.permissions?.archive !== false && (
-                              <button
-                                type="button"
-                                disabled={operation.isPending}
-                                onClick={() =>
-                                  operation.mutate({
-                                    kind: "archive",
-                                    id: prc.id,
-                                  })
-                                }
-                              >
-                                Archiver
-                              </button>
-                            )}
-                          {prc.permissions?.archive !== false &&
-                            prc.permissions?.delete !== false && (
-                              <button
-                                type="button"
-                                className="library-delete"
-                                disabled={operation.isPending}
-                                onClick={() => {
-                                  if (
-                                    window.confirm(
-                                      `Supprimer définitivement « ${prc.name || "PRC sans nom"} » ?\n\nToutes ses versions, ses panels et groupes étudiants, leurs réponses et leurs corrigés seront supprimés. Les liens et codes d’accès cesseront de fonctionner, et les collaborateurs perdront ce PRC.\n\nCette action est irréversible. Pour conserver les résultats, choisissez plutôt Archiver.`,
-                                    )
+                            Restaurer le PRC
+                          </Btn>
+                        )
+                      ) : (
+                        <Btn
+                          kind="outline"
+                          disabled={operation.isPending}
+                          onClick={() => next(prc)}
+                        >
+                          {prc.permissions?.manageSessions === false
+                            ? "Modifier le PRC"
+                            : workflowLabel(
+                                prc.workflow?.step || "prepare",
+                              )}{" "}
+                          <ArrowRight size={15} />
+                        </Btn>
+                      )}
+                      <Link
+                        className="library-text-link"
+                        href={`/prc/${prc.id}`}
+                      >
+                        Modifier / historique
+                      </Link>
+                      <details className="library-more">
+                        <summary>Autres actions</summary>
+                        <button
+                          type="button"
+                          disabled={operation.isPending}
+                          onClick={() =>
+                            operation.mutate({
+                              kind: "duplicate",
+                              id: prc.id,
+                            })
+                          }
+                        >
+                          <Copy size={14} /> Dupliquer
+                        </button>
+                        {!prc.archived &&
+                          prc.permissions?.archive !== false && (
+                            <button
+                              type="button"
+                              disabled={operation.isPending}
+                              onClick={() =>
+                                operation.mutate({
+                                  kind: "archive",
+                                  id: prc.id,
+                                })
+                              }
+                            >
+                              Archiver
+                            </button>
+                          )}
+                        {prc.permissions?.archive !== false &&
+                          prc.permissions?.delete !== false && (
+                            <button
+                              type="button"
+                              className="library-delete"
+                              disabled={operation.isPending}
+                              onClick={() => {
+                                if (
+                                  window.confirm(
+                                    `Supprimer définitivement « ${prc.name || "PRC sans nom"} » ?\n\nToutes ses versions, ses panels et groupes étudiants, leurs réponses et leurs corrigés seront supprimés. Les liens et codes d’accès cesseront de fonctionner, et les collaborateurs perdront ce PRC.\n\nCette action est irréversible. Pour conserver les résultats, choisissez plutôt Archiver.`,
                                   )
-                                    operation.mutate({
-                                      kind: "delete",
-                                      id: prc.id,
-                                    });
-                                }}
-                              >
-                                <Trash2 size={14} /> Supprimer définitivement
-                              </button>
-                            )}
-                        </details>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <Empty
-                  title={
-                    search
-                      ? "Aucun PRC ne correspond à la recherche"
-                      : archived
-                        ? "Aucun PRC archivé"
-                        : "Créez votre premier PRC"
-                  }
-                  copy={
-                    archived
-                      ? "L’archivage conserve les versions, les copies et les résultats. Un PRC peut être restauré."
-                      : "Vous pouvez enregistrer un brouillon incomplet et le terminer ensuite."
-                  }
-                  action={
-                    !archived && !search ? (
-                      <Btn onClick={() => setCreateOpen(true)}>
-                        <Plus size={15} /> Nouveau PRC
-                      </Btn>
-                    ) : undefined
-                  }
-                />
-              )}
-            </section>
-          </>
+                                )
+                                  operation.mutate({
+                                    kind: "delete",
+                                    id: prc.id,
+                                  });
+                              }}
+                            >
+                              <Trash2 size={14} /> Supprimer définitivement
+                            </button>
+                          )}
+                      </details>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="intro-copy">
+                {search
+                  ? "Aucun PRC ne correspond à la recherche"
+                  : archived
+                    ? "Aucun PRC archivé"
+                    : "Aucun PRC"}
+              </p>
+            )}
+          </section>
         ) : (
           <Dashboard />
         ))}

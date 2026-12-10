@@ -10,44 +10,17 @@ async function authenticate(page: Page) {
   await page.route('**/api/workspace/summary', route => route.fulfill({ json: { prcCount: 1, activeLaunchCount: 0, participantCount: 0, submissionCount: 0, recentLaunches: [] } }));
 }
 
-test('imports twenty observations, preserves IDs and allows undo before saving', async ({ page }) => {
+test('shows observation fields directly while preserving existing data and order', async ({ page }, testInfo) => {
   await authenticate(page);
-  let data = fixture();
-  let saved: typeof observations = [];
-  await page.route(`**/api/prcs/${id}`, async route => {
-    if (route.request().method() === 'PUT') {
-      const input = route.request().postDataJSON();
-      saved = input.observations;
-      data = { ...data, ...input, diagnostics: input.diagnostics.map((label: string, index: number) => ({ id: diagnostics[index]?.id, label })), version: 2 };
-    }
-    await route.fulfill({ json: data });
-  });
-  await page.goto(`/prc/${id}`);
-  await page.getByText('Importer plusieurs données (facultatif)', { exact: true }).click();
-  await page.getByLabel('Coller les observations, une par ligne').fill(Array.from({ length: 20 }, (_, index) => `Observation importée ${index + 1}${index < 18 ? " | Symptômes" : index === 18 ? " |" : ""}`).join('\n'));
-  await page.getByRole('button', { name: 'Importer les lignes', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Texte de l’observation 25', exact: true })).toHaveValue('Observation importée 20');
-  await page.getByRole('button', { name: 'Supprimer l’observation 1', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Texte de l’observation 1', exact: true })).toHaveValue('Observation initiale 2');
-  await page.getByRole('button', { name: 'Annuler la suppression de l’observation', exact: true }).click();
-  await expect(page.getByRole('textbox', { name: 'Texte de l’observation 1', exact: true })).toHaveValue('Observation initiale 1');
-  await page.getByRole('button', { name: 'Descendre l’observation 1', exact: true }).click();
-  await page.getByRole('button', { name: 'Annuler le déplacement', exact: true }).click();
-  await page.getByRole('textbox', { name: 'Texte de l’observation 1', exact: true }).fill('Observation mise à jour');
-  await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Enregistré en base' })).toBeVisible();
-  expect(saved).toHaveLength(25);
-  expect(saved.slice(-3).map(observation => observation.category)).toEqual(["Symptômes", "", ""]);
-  expect(saved.slice(0, 5).map(observation => observation.id)).toEqual(observations.map(observation => observation.id));
-  expect(new Set(saved.map(observation => observation.id)).size).toBe(25);
-  for (const observation of saved) expect(observation.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
-  await page.getByRole('button', { name: 'Prévisualiser le questionnaire' }).click();
-  await expect(page.getByRole('region', { name: 'Prévisualisation du questionnaire' })).toContainText('Observation importée 20');
-});
-
-test('builds the final clinical grid one row at a time and saves categories, text and order', async ({ page }, testInfo) => {
-  await authenticate(page);
-  let data: any = { ...fixture(), observations: [] };
+  const original = fixture();
+  original.observations[0].category = 'Symptômes historiques';
+  let data = {
+    ...original,
+    launches: [{
+      id: 'prior-panel', name: 'Panel précédent', role: 'panel', status: 'closed',
+      createdAt: '2026-01-01T00:00:00Z', caseVersion: 1, submissionCount: 2, participantCount: 2,
+    }],
+  };
   let saved: typeof observations = [];
   await page.route(`**/api/prcs/${id}`, async route => {
     if (route.request().method() === 'PUT') {
@@ -58,60 +31,43 @@ test('builds the final clinical grid one row at a time and saves categories, tex
     await route.fulfill({ json: data });
   });
   await page.goto(`/prc/${id}`);
-  const table = page.getByRole('region', { name: 'Création du tableau clinique', exact: true });
-  await expect(table.getByRole('columnheader', { name: 'Impression clinique', exact: true })).toBeVisible();
-  await expect(table.getByRole('columnheader', { name: 'Impression clinique alternative', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Ajouter une ligne', exact: true }).click();
-  await expect(page.getByLabel('Texte de l’observation 1', { exact: true })).toBeFocused();
-  await expect(page.getByLabel('Catégorie de l’observation 1', { exact: true }).locator('option')).toHaveText([
-    'Sans catégorie', 'Démographie', 'Description de la plainte', 'Examen physique', 'Laboratoires', 'Médicaments', 'Antécédents', 'Autre',
-  ]);
-  const firstCategory = page.getByLabel('Catégorie de l’observation 1', { exact: true });
-  await expect(firstCategory).toHaveValue('');
-  await firstCategory.selectOption('Démographie');
-  await page.getByLabel('Texte de l’observation 1', { exact: true }).fill('Femme de 54 ans');
-  await page.getByRole('button', { name: 'Ajouter la ligne suivante', exact: true }).click();
-  await page.getByLabel('Catégorie de l’observation 2', { exact: true }).selectOption('Laboratoires');
-  await page.getByLabel('Texte de l’observation 2', { exact: true }).fill('Créatinine à 135 µmol/L');
-  await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(table.getByRole('button', { name: /En faveur — Femme de 54 ans/ }).first()).toBeDisabled();
+  const fields = page.getByRole('textbox', { name: /^Texte de l’observation / });
+  await expect(fields).toHaveCount(20);
+  await expect(fields.first()).toHaveValue('Observation initiale 1');
+  await expect(page.getByRole('combobox', { name: /Catégorie de l’observation/ })).toHaveCount(0);
+  await expect(page.getByText('Importer plusieurs données', { exact: false })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Supprimer l’observation 1', exact: true }).click();
+  await expect(fields.first()).toHaveValue('Observation initiale 2');
+  await page.getByRole('button', { name: 'Annuler la suppression de l’observation', exact: true }).click();
+  await expect(fields.first()).toHaveValue('Observation initiale 1');
   await page.getByRole('button', { name: 'Descendre l’observation 1', exact: true }).click();
-  await expect(page.getByLabel('Catégorie de l’observation 1', { exact: true })).toHaveValue('Laboratoires');
+  await expect(fields.first()).toHaveValue('Observation initiale 2');
   await page.getByRole('button', { name: 'Annuler le déplacement', exact: true }).click();
-  await expect(page.getByLabel('Texte de l’observation 1', { exact: true })).toHaveValue('Femme de 54 ans');
-  await firstCategory.selectOption('');
-  expect((await table.locator('tbody tr').first().boundingBox())!.height).toBeLessThan(100);
-  expect(await table.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
-  await page.screenshot({ path: testInfo.outputPath('editor-desktop.png'), fullPage: true, animations: 'disabled' });
+
+  await fields.nth(5).fill('Créatinine à 135 µmol/L');
+  await page.getByRole('button', { name: 'Ajouter une ligne', exact: true }).click();
+  await expect(fields).toHaveCount(21);
+  await expect(fields.last()).toBeFocused();
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Enregistré en base' })).toBeVisible();
-  expect(saved.map(row => [row.text, row.category, row.position])).toEqual([
-    ['Femme de 54 ans', '', 0], ['Créatinine à 135 µmol/L', 'Laboratoires', 1],
-  ]);
+  expect(saved).toHaveLength(6);
+  expect(saved.slice(0, 5).map(row => row.id)).toEqual(original.observations.map(row => row.id));
+  expect(saved[0].category).toBe('Symptômes historiques');
+  expect(saved[5]).toMatchObject({ text: 'Créatinine à 135 µmol/L', category: '', position: 5 });
   await page.reload();
-  await expect(firstCategory).toHaveValue('');
-  await expect(page.getByLabel('Catégorie de l’observation 2', { exact: true })).toHaveValue('Laboratoires');
-  await page.getByRole('button', { name: 'Prévisualiser le questionnaire', exact: true }).click();
-  const preview = page.getByRole('region', { name: 'Prévisualisation du questionnaire', exact: true });
-  await expect(preview).toContainText('Femme de 54 ans');
-  await expect(preview).toContainText('Créatinine à 135 µmol/L');
-  await page.getByRole('button', { name: 'Fermer l’aperçu', exact: true }).click();
+  await expect(fields).toHaveCount(20);
+  await expect(fields.nth(5)).toHaveValue('Créatinine à 135 µmol/L');
+
+  const historicalPanel = page.getByRole('link', { name: /Panel précédent/ });
+  await expect(historicalPanel).toBeHidden();
+  await page.getByText('Historique des lancements', { exact: true }).click();
+  await expect(historicalPanel).toHaveAttribute('href', '/activity/prior-panel');
+
   await page.setViewportSize({ width: 390, height: 844 });
-  await table.scrollIntoViewIfNeeded();
+  await fields.first().scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath('editor-mobile.png'), animations: 'disabled' });
-});
-
-test('preserves existing custom clinical categories when editing an old case', async ({ page }) => {
-  await authenticate(page);
-  const data = fixture();
-  data.observations[0].category = 'Symptômes historiques';
-  await page.route(`**/api/prcs/${id}`, route => route.fulfill({ json: data }));
-  await page.goto(`/prc/${id}`);
-  const category = page.getByLabel('Catégorie de l’observation 1', { exact: true });
-  await expect(category).toHaveValue('Symptômes historiques');
-  await category.selectOption('Description de la plainte');
-  await expect(category).toHaveValue('Description de la plainte');
 });
 
 test('archives and restores a PRC while retaining its history', async ({ page }) => {
@@ -226,7 +182,7 @@ test('resumes the bounded demonstration initialization before opening it', async
     requests++;
     return route.fulfill({ json: { prcId: id, pending: requests < 3, progress: { expertsSubmitted: Math.min(10, requests * 4), totalExperts: 10, studentsSubmitted: requests < 3 ? 0 : 4, totalStudents: 4 } } });
   });
-  await page.goto('/prcs');
+  await page.goto('/guide');
   await page.getByRole('button', { name: 'Ouvrir ma démonstration Toux', exact: true }).click();
   await expect(page).toHaveURL(`/prc/${id}`);
   expect(requests).toBe(3);
@@ -331,7 +287,14 @@ test('saves an incomplete new draft without requiring a name or clinical content
     await route.fulfill({ status: 201, json: { ...fixture(), ...draft, id, diagnostics: [] } });
   });
   await page.route(`**/api/prcs/${id}`, route => route.fulfill({ json: { ...fixture(), ...draft, id, diagnostics: [], workflow: { step: 'prepare', missing: ['Nom du PRC', 'Scénario', 'Deux diagnostics', 'Cinq observations'], panelLaunchId: null, referenceStatus: null } } }));
-  await page.goto('/prc/new');
+  await page.route('**/api/prcs?*', route => route.fulfill({ json: [] }));
+  await page.goto('/prcs');
+  await expect(page.getByText('Un exemple complet : Toux', { exact: true })).toHaveCount(0);
+  await page.getByRole('link', { name: 'Nouveau PRC', exact: true }).click();
+  await expect(page).toHaveURL('/prc/new');
+  await expect(page.getByRole('heading', { name: 'Nouveau PRC', level: 1 })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: /^Texte de l’observation / })).toHaveCount(20);
+  expect(draft).toBeUndefined();
   await page.getByRole('button', { name: 'Enregistrer', exact: true }).click();
   await expect(page).toHaveURL(`/prc/${id}`);
   expect(draft?.name).toBe('');

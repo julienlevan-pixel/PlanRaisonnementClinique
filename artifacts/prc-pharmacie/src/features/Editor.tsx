@@ -3,7 +3,6 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ArrowRight,
-  BookOpen,
   Check,
   Eye,
   FlaskConical,
@@ -30,47 +29,64 @@ import {
 } from "../app/ui";
 import { dateLabel, getError } from "../app/utils";
 import { CasePreview } from "./CasePreview";
-import { ProfessorJourney } from "./ProfessorJourney";
+import { ProfessorStage } from "./ProfessorJourney";
 import { Sharing } from "./Sharing";
 import { DemoStudentSessions } from "./DemoStudentSessions";
-import { ObservationMatrix } from "./Participant";
 import "./student-review.css";
 import {
-  clinicalDataCategories,
   workflowLabel,
   type Observation,
   type PrcDetail,
 } from "./library-model";
 import "./library-editor.css";
 
+type DraftObservation = Observation & { placeholder?: true };
+
 type FormData = {
   name: string;
   scenario: string;
   instructions: string;
   diagnostics: string[];
-  observations: Observation[];
+  observations: DraftObservation[];
 };
 type UndoEntry = {
   label: string;
-  observations?: Observation[];
+  observations?: DraftObservation[];
   diagnostics?: string[];
 };
+const makeBlankObservation = (position: number): DraftObservation => ({
+  id: crypto.randomUUID(),
+  text: "",
+  category: "",
+  position,
+  placeholder: true,
+});
+
+const withBlankRows = (observations: Observation[]): DraftObservation[] => [
+  ...observations,
+  ...Array.from({ length: Math.max(0, 20 - observations.length) }, (_, index) =>
+    makeBlankObservation(observations.length + index),
+  ),
+];
+
 const emptyForm = (): FormData => ({
   name: "",
   scenario: "",
   instructions:
     "Choisissez deux diagnostics distincts. Pour chaque impression clinique, retenez les données discriminantes et indiquez si elles sont en faveur (+) ou en défaveur (−). Panel : cinq données par impression clinique. Étudiants : de une à cinq.",
   diagnostics: [],
-  observations: [],
+  observations: withBlankRows([]),
 });
 const fromDocument = (data: PrcDetail): FormData => ({
   name: data.name,
   scenario: data.scenario,
   instructions: data.instructions,
   diagnostics: data.diagnostics.map((diagnostic) => diagnostic.label),
-  observations: [...data.observations].sort((a, b) => a.position - b.position),
+  observations: withBlankRows(
+    [...data.observations].sort((a, b) => a.position - b.position),
+  ),
 });
-const normalizeOrder = (observations: Observation[]) =>
+const normalizeOrder = (observations: DraftObservation[]) =>
   observations.map((observation, position) => ({ ...observation, position }));
 
 export function PrcEditor({ actions }: { actions: AppActions }) {
@@ -95,7 +111,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
-  const [bulk, setBulk] = useState("");
   const [history, setHistory] = useState<UndoEntry[]>([]);
   const [preview, setPreview] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
@@ -192,12 +207,9 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
   const remember = (entry: UndoEntry) =>
     setHistory((previous) => [...previous.slice(-19), entry]);
   const addObservation = () => {
-    const id = crypto.randomUUID();
-    pendingObservationFocus.current = id;
-    update("observations", [
-      ...form.observations,
-      { id, text: "", category: "", position: form.observations.length },
-    ]);
+    const observation = makeBlankObservation(form.observations.length);
+    pendingObservationFocus.current = observation.id;
+    update("observations", [...form.observations, observation]);
   };
   const undo = () => {
     const entry = history.at(-1);
@@ -224,24 +236,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
     }
     if (entry.diagnostics) update("diagnostics", entry.diagnostics);
   };
-  const importObservations = () => {
-    const lines = bulk
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    if (!lines.length) return;
-    const observations = lines.map((line, index) => {
-      const divider = line.indexOf("|");
-      return {
-        id: crypto.randomUUID(),
-        text: (divider < 0 ? line : line.slice(0, divider)).trim(),
-        category: divider < 0 ? "" : line.slice(divider + 1).trim(),
-        position: form.observations.length + index,
-      };
-    });
-    update("observations", [...form.observations, ...observations]);
-    setBulk("");
-  };
   const move = (index: number, delta: number) => {
     const observations = [...form.observations];
     remember({
@@ -255,31 +249,13 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
     update("observations", normalizeOrder(observations));
   };
   const missing = [
-    ...(!form.name.trim()
-      ? [{ text: "Donner un nom au PRC", id: "prc-name" }]
-      : []),
-    ...(!form.scenario.trim()
-      ? [{ text: "Rédiger le scénario", id: "prc-scenario" }]
-      : []),
-    ...(new Set(form.diagnostics.map((label) => label.trim()).filter(Boolean))
-      .size < 2
-      ? [
-          {
-            text: "Proposer au moins deux diagnostics distincts",
-            id: "prc-diagnostics",
-          },
-        ]
-      : []),
-    ...(form.observations.filter((observation) => observation.text.trim())
-      .length < 5
-      ? [
-          {
-            text: "Saisir au moins cinq observations pour le panel",
-            id: "prc-observations",
-          },
-        ]
-      : []),
-  ];
+    !form.name.trim() && "prc-name",
+    !form.scenario.trim() && "prc-scenario",
+    new Set(form.diagnostics.map((label) => label.trim()).filter(Boolean))
+      .size < 2 && "prc-diagnostics",
+    form.observations.filter((observation) => observation.text.trim()).length <
+      5 && "prc-observations",
+  ].filter((field): field is string => typeof field === "string");
   const focus = (id: string) => {
     const element = document.getElementById(id);
     element?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -300,10 +276,19 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
         {
           ...form,
           ...(!isNew ? { version: baseVersion.current } : {}),
-          observations: normalizeOrder(form.observations),
+          observations: form.observations
+            .filter((row) => !row.placeholder || row.text.trim())
+            .map(({ id, text, category }, position) => ({
+              id,
+              text,
+              category,
+              position,
+            })),
         },
       );
-      const document = await api<PrcDetail>(`/api/prcs/${result.id}`);
+      const document = isNew
+        ? result
+        : await api<PrcDetail>(`/api/prcs/${result.id}`);
       setForm(fromDocument(document));
       setDirty(false);
       setHistory([]);
@@ -338,7 +323,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
       setError(
         "Complétez les éléments indiqués avant de lancer le questionnaire. Un brouillon incomplet peut être enregistré.",
       );
-      focus(missing[0].id);
+      focus(missing[0]);
       return;
     }
     setBusy(true);
@@ -371,16 +356,17 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
       setBusy(false);
     }
   };
+  const canPreview =
+    preview ||
+    !!form.scenario.trim() ||
+    form.diagnostics.some((label) => label.trim()) ||
+    form.observations.some((observation) => observation.text.trim());
   const step = missing.length
     ? "prepare"
     : dirty
       ? "panel"
       : query.data?.workflow?.step || "panel";
   const next = () => {
-    if (step === "prepare") {
-      focus(missing[0]?.id || "prc-name");
-      return;
-    }
     if (!dirty && query.data?.workflow?.panelLaunchId && step !== "students") {
       navigate(`/activity/${query.data.workflow.panelLaunchId}`);
       return;
@@ -421,14 +407,16 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
                   : "Partager"}
             </Btn>
           )}
-          <Btn kind="outline" onClick={() => setPreview((value) => !value)}>
-            <Eye size={15} />{" "}
-            {preview ? "Fermer l’aperçu" : "Prévisualiser le questionnaire"}
-          </Btn>
+          {canPreview && (
+            <Btn kind="outline" onClick={() => setPreview((value) => !value)}>
+              <Eye size={15} />{" "}
+              {preview ? "Fermer l’aperçu" : "Prévisualiser le questionnaire"}
+            </Btn>
+          )}
           <Btn
-            kind="outline"
+            type="submit"
+            form="prc-form"
             disabled={saving || busy || conflict || (!dirty && !isNew)}
-            onClick={() => save().catch(() => {})}
           >
             <Save size={15} /> Enregistrer
           </Btn>
@@ -436,48 +424,17 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
       </div>
       <SectionTitle
         eyebrow={
-          query.data?.isDemo
-            ? "DÉMONSTRATION — DONNÉES FICTIVES"
-            : isNew
-              ? "NOUVEAU PRC"
-              : "PRÉPARER LE PRC"
+          query.data?.isDemo ? "DÉMONSTRATION — DONNÉES FICTIVES" : undefined
         }
-        title={form.name || "PRC sans nom"}
+        title={isNew ? "Nouveau PRC" : form.name || "PRC sans nom"}
         aside={
-          !isNew ? (
-            <span className="editor-version">
-              Version {query.data?.version}
-              {query.data?.archived ? " · Archivé" : ""}
-            </span>
-          ) : undefined
+          query.data?.archived ? (
+            <span className="editor-version">Archivé</span>
+          ) : (
+            <ProfessorStage step={step} />
+          )
         }
       />
-      {!query.data?.archived && (
-        <ProfessorJourney
-          step={step}
-          note={
-            !canManageSessions
-              ? "Vous pouvez modifier le cas ; le responsable gère le panel et la séance."
-              : dirty
-                ? "Enregistrez vos modifications avant de poursuivre ; les anciennes copies restent conservées."
-                : undefined
-          }
-        >
-          {canManageSessions &&
-            (step === "students" ? (
-              <Link
-                className="btn btn-primary"
-                href={`/seances?new=1&prcId=${encodeURIComponent(prcId)}`}
-              >
-                Préparer une séance avec ce PRC
-              </Link>
-            ) : (
-              <a className="btn btn-primary" href="#prc-next-step">
-                Continuer la préparation
-              </a>
-            ))}
-        </ProfessorJourney>
-      )}
       <div className="editor-progress">
         <span className="save-status" role="status">
           {saving
@@ -487,16 +444,13 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
                 ? "Brouillon non enregistré"
                 : dirty
                   ? "Modifications non enregistrées"
-                  : "Toutes les modifications sont enregistrées")}
+                  : "")}
         </span>
-        <Btn
-          kind="quiet"
-          disabled={!history.length || saving || busy}
-          onClick={undo}
-        >
-          <Undo2 size={15} /> Annuler{" "}
-          {history.at(-1)?.label || "la dernière action"}
-        </Btn>
+        {history.length > 0 && (
+          <Btn kind="quiet" disabled={saving || busy} onClick={undo}>
+            <Undo2 size={15} /> Annuler {history.at(-1)?.label}
+          </Btn>
+        )}
       </div>
       {error && (
         <div className="form-error" role="alert">
@@ -518,6 +472,71 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
           >
             Charger la version récente
           </Btn>
+        </section>
+      )}
+      {step !== "prepare" && canManageSessions && !query.data?.archived && (
+        <section
+          className="panel-card editor-workflow-actions"
+          aria-label="Actions du PRC"
+        >
+          {step === "students" && (
+            <Link
+              className="btn btn-primary"
+              href={`/seances?new=1&prcId=${encodeURIComponent(prcId)}`}
+            >
+              Préparer une séance avec ce PRC
+            </Link>
+          )}
+          {(step === "students" ||
+            (step === "panel" &&
+              (dirty || !query.data?.workflow?.panelLaunchId))) && (
+            <label className="student-delivery">
+              <span id="editor-delivery-label">
+                {step === "students"
+                  ? "Modalité du groupe étudiant"
+                  : "Modalité du panel expert"}
+              </span>
+              <select
+                aria-labelledby="editor-delivery-label"
+                value={step === "students" ? deliveryMode : panelMode}
+                disabled={saving || busy}
+                onChange={(event) => {
+                  const mode =
+                    event.target.value === "asynchronous"
+                      ? "asynchronous"
+                      : "synchronous";
+                  if (step === "students") setDeliveryMode(mode);
+                  else setPanelMode(mode);
+                }}
+              >
+                <option value="synchronous">Synchrone</option>
+                <option value="asynchronous">Asynchrone</option>
+              </select>
+            </label>
+          )}
+          <Btn
+            kind={step === "students" ? "outline" : "primary"}
+            disabled={saving || busy || conflict}
+            onClick={next}
+          >
+            {dirty ? "Enregistrer puis continuer" : workflowLabel(step)}{" "}
+            <ArrowRight size={15} />
+          </Btn>
+          <Btn
+            kind="outline"
+            disabled={saving || busy || conflict}
+            onClick={() => launch("trial")}
+          >
+            <FlaskConical size={16} /> Tester comme participant
+          </Btn>
+          {step === "students" && query.data?.workflow?.panelLaunchId && (
+            <Link
+              className="library-text-link"
+              href={`/activity/${query.data.workflow.panelLaunchId}`}
+            >
+              Consulter ou personnaliser le barème du corrigé
+            </Link>
+          )}
         </section>
       )}
       {sharingOpen && !isNew && <Sharing prcId={prcId} />}
@@ -570,7 +589,11 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
           }}
         />
       )}
-      <form id="prc-form" onSubmit={submitSave} className="editor-layout">
+      <form
+        id="prc-form"
+        onSubmit={submitSave}
+        className="editor-layout prc-editor-form"
+      >
         <fieldset
           className="editor-main editor-fieldset"
           disabled={saving || busy}
@@ -580,10 +603,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               <span className="step-number">01</span>
               <div>
                 <h2>Le cas clinique</h2>
-                <p>
-                  Un seul nom accompagnera le panel, le corrigé et chaque groupe
-                  étudiant.
-                </p>
               </div>
             </div>
             <Input
@@ -623,10 +642,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               <span className="step-number">02</span>
               <div>
                 <h2>Diagnostics proposés</h2>
-                <p>
-                  Au moins deux possibilités distinctes. Aucune bonne réponse ni
-                  point n’est défini avant le panel.
-                </p>
+                <p>Au moins deux diagnostics distincts.</p>
               </div>
             </div>
             <div className="editable-list">
@@ -678,55 +694,21 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               <Plus size={15} /> Ajouter un diagnostic
             </button>
           </section>
-        </fieldset>
-        <fieldset
-          className="editor-fieldset clinical-builder"
-          disabled={saving || busy}
-        >
           <section
-            className="panel-card editor-card clinical-table-editor"
+            className="panel-card editor-card"
             id="prc-observations"
             tabIndex={-1}
           >
             <div className="editor-section-head">
               <span className="step-number">03</span>
               <div>
-                <h2>Données cliniques · tableau du questionnaire</h2>
-                <p>
-                  Saisissez une donnée clinique par ligne. La catégorie est
-                  facultative.
-                </p>
+                <h2>Données cliniques</h2>
+                <p>Au moins cinq données pour lancer le panel.</p>
               </div>
             </div>
-            <div className="clinical-table-toolbar">
-              <Btn kind="outline" onClick={addObservation}>
-                <Plus size={15} /> Ajouter une ligne
-              </Btn>
-              <span>
-                {form.observations.length} ligne(s) ·{" "}
-                {
-                  form.observations.filter((observation) =>
-                    observation.text.trim(),
-                  ).length
-                }{" "}
-                donnée(s) renseignée(s)
-              </span>
-            </div>
-            <p className="field-hint">
-              Les colonnes + et − montrent le questionnaire final. Les
-              participants y indiqueront leurs propres choix.
-            </p>
-            <ObservationMatrix
-              observations={form.observations}
-              mainChoices={[]}
-              alternativeChoices={[]}
-              setMainChoices={() => {}}
-              setAlternativeChoices={() => {}}
-              selectSign={() => {}}
-              disabled={saving || busy}
-              hasAlternative
-              renderObservation={(observation, index) => (
-                <div className="clinical-row-fields">
+            <ol className="clinical-input-list">
+              {form.observations.map((observation, index) => (
+                <li key={observation.id} className="clinical-row-fields">
                   <span className="clinical-row-number" aria-hidden="true">
                     {index + 1}.
                   </span>
@@ -734,290 +716,76 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
                     id={`editor-observation-${observation.id}`}
                     aria-label={`Texte de l’observation ${index + 1}`}
                     rows={1}
+                    maxLength={10000}
                     value={observation.text}
-                    placeholder="Ex. Température à 38,5 °C"
                     onChange={(event) =>
                       update(
                         "observations",
-                        form.observations.map((value) =>
-                          value.id === observation.id
-                            ? { ...value, text: event.target.value }
-                            : value,
+                        form.observations.map((row) =>
+                          row.id === observation.id
+                            ? { ...row, text: event.target.value }
+                            : row,
                         ),
                       )
                     }
                   />
-                  <select
-                    className="clinical-row-category"
-                    aria-label={`Catégorie de l’observation ${index + 1}`}
-                    value={observation.category ?? ""}
-                    onChange={(event) =>
-                      update(
-                        "observations",
-                        form.observations.map((value) =>
-                          value.id === observation.id
-                            ? { ...value, category: event.target.value }
-                            : value,
-                        ),
-                      )
-                    }
-                  >
-                    <option value="">Sans catégorie</option>
-                    {observation.category &&
-                      !clinicalDataCategories.some(
-                        (category) => category === observation.category,
-                      ) && (
-                        <option value={observation.category}>
-                          {observation.category} (catégorie existante)
-                        </option>
-                      )}
-                    {clinicalDataCategories.map((category) => (
-                      <option key={category} value={category}>
-                        {category}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="obs-order">
-                    <button
-                      type="button"
-                      disabled={index === 0}
-                      aria-label={`Monter l’observation ${index + 1}`}
-                      onClick={() => move(index, -1)}
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      disabled={index === form.observations.length - 1}
-                      aria-label={`Descendre l’observation ${index + 1}`}
-                      onClick={() => move(index, 1)}
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Supprimer l’observation ${index + 1}`}
-                      onClick={() => {
-                        remember({
-                          label: "la suppression de l’observation",
-                          observations: structuredClone(form.observations),
-                        });
-                        update(
-                          "observations",
-                          normalizeOrder(
-                            form.observations.filter(
-                              (value) => value.id !== observation.id,
+                  {(!observation.placeholder || observation.text.trim()) && (
+                    <div className="obs-order">
+                      <button
+                        type="button"
+                        disabled={index === 0}
+                        aria-label={`Monter l’observation ${index + 1}`}
+                        onClick={() => move(index, -1)}
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        disabled={index === form.observations.length - 1}
+                        aria-label={`Descendre l’observation ${index + 1}`}
+                        onClick={() => move(index, 1)}
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Supprimer l’observation ${index + 1}`}
+                        onClick={() => {
+                          remember({
+                            label: "la suppression de l’observation",
+                            observations: structuredClone(form.observations),
+                          });
+                          update(
+                            "observations",
+                            normalizeOrder(
+                              form.observations.filter(
+                                (row) => row.id !== observation.id,
+                              ),
                             ),
-                          ),
-                        );
-                      }}
-                    >
-                      <X size={15} />
-                    </button>
-                  </div>
-                </div>
-              )}
-            />
-            {form.observations.length > 0 && (
-              <button
-                type="button"
-                className="add-row"
-                onClick={addObservation}
-              >
-                <Plus size={15} /> Ajouter la ligne suivante
-              </button>
-            )}
-            <details className="editor-advanced clinical-bulk-import">
-              <summary>Importer plusieurs données (facultatif)</summary>
-              <Area
-                label="Coller les observations, une par ligne"
-                value={bulk}
-                onChange={(event) => setBulk(event.target.value)}
-                rows={5}
-                placeholder={
-                  "Toux sèche depuis trois semaines | Description de la plainte\nAbsence de fièvre | Examen physique"
-                }
-              />
-              <small className="field-hint">
-                Ajoutez | suivi d’une catégorie seulement si elle est utile.
-              </small>
-              <div className="editor-actions">
-                <Btn
-                  kind="outline"
-                  onClick={importObservations}
-                  disabled={!bulk.trim()}
-                >
-                  Importer les lignes
-                </Btn>
-                <Btn
-                  kind="quiet"
-                  onClick={() =>
-                    update("observations", [
-                      ...form.observations,
-                      ...Array.from({ length: 20 }, (_, index) => ({
-                        id: crypto.randomUUID(),
-                        text: "",
-                        category: "",
-                        position: form.observations.length + index,
-                      })),
-                    ])
-                  }
-                >
-                  Créer 20 lignes vides
-                </Btn>
-              </div>
-            </details>
-          </section>
-          <div className="editor-actions">
-            <Btn
-              type="submit"
-              kind="outline"
-              disabled={saving || busy || conflict || (!dirty && !isNew)}
+                          );
+                        }}
+                      >
+                        <X size={15} />
+                      </button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              className="add-row"
+              disabled={form.observations.length >= 200}
+              onClick={addObservation}
             >
-              <Save size={15} /> Enregistrer le brouillon
-            </Btn>
-            <small>
-              L’annulation agit sur le brouillon local ; les anciennes copies
-              restent figées.
-            </small>
-          </div>
+              <Plus size={15} /> Ajouter une ligne
+            </button>
+          </section>
         </fieldset>
-        <aside className="editor-rail">
-          <div className="rail-card" id="prc-next-step" tabIndex={-1}>
-            <div className="eyebrow">PROCHAINE ÉTAPE</div>
-            <h3>
-              {query.data?.archived ? "PRC archivé" : workflowLabel(step)}
-            </h3>
-            {!canManageSessions ? (
-              <p>
-                Vous pouvez modifier le contenu de ce PRC. Le propriétaire gère
-                les panels et les groupes, ou peut vous en donner l’accès.
-              </p>
-            ) : query.data?.archived ? (
-              <p>
-                Restaurez ce PRC depuis les archives de la bibliothèque pour
-                lancer une nouvelle activité.
-              </p>
-            ) : (
-              <>
-                {missing.length ? (
-                  <ul className="editor-missing">
-                    {missing.map((item) => (
-                      <li key={item.id}>
-                        <button type="button" onClick={() => focus(item.id)}>
-                          {item.text} <ArrowRight size={13} />
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>
-                    {dirty
-                      ? "Les modifications seront enregistrées avant le lancement. Une modification clinique crée une nouvelle version."
-                      : step === "students"
-                        ? "Le corrigé de cette version est validé. Chaque nouveau groupe sera indépendant."
-                        : step === "reference"
-                          ? "Consultez les distributions du panel puis validez votre référence."
-                          : "Le questionnaire est prêt pour le panel."}
-                  </p>
-                )}
-                {step === "panel" && (
-                  <label className="student-delivery">
-                    <span>Modalité du panel expert</span>
-                    <select
-                      aria-label="Modalité du panel expert"
-                      value={panelMode}
-                      disabled={saving || busy}
-                      onChange={(event) =>
-                        setPanelMode(
-                          event.target.value as "synchronous" | "asynchronous",
-                        )
-                      }
-                    >
-                      <option value="synchronous">
-                        Synchrone · accueil et réponses pilotés
-                      </option>
-                      <option value="asynchronous">
-                        Asynchrone · accès immédiat au questionnaire
-                      </option>
-                    </select>
-                    <small>
-                      {panelMode === "synchronous"
-                        ? "Les experts rejoignent une salle d’attente. Vous présentez le cas, puis ouvrez les réponses."
-                        : "Chaque expert répond au moment qui lui convient et voit la comparaison après sa soumission."}
-                    </small>
-                  </label>
-                )}
-                {step === "students" && (
-                  <>
-                    {query.data?.workflow?.panelLaunchId && (
-                      <Link
-                        className="library-text-link"
-                        href={`/activity/${query.data.workflow.panelLaunchId}`}
-                      >
-                        Consulter ou personnaliser le barème du corrigé
-                      </Link>
-                    )}
-                    <label className="student-delivery">
-                      <span>Modalité du groupe étudiant</span>
-                      <select
-                        aria-label="Modalité du groupe étudiant"
-                        value={deliveryMode}
-                        disabled={saving || busy}
-                        onChange={(event) =>
-                          setDeliveryMode(
-                            event.target.value as
-                              "synchronous" | "asynchronous",
-                          )
-                        }
-                      >
-                        <option value="synchronous">
-                          Synchrone · correction guidée en séance
-                        </option>
-                        <option value="asynchronous">
-                          Asynchrone · autoriser le corrigé dès la soumission
-                        </option>
-                      </select>
-                      <small>
-                        Le professeur choisit la modalité. Les étudiants ne
-                        peuvent pas la modifier.{" "}
-                        {deliveryMode === "synchronous"
-                          ? "Les étudiants rejoignent la salle d’attente. Vous présentez le cas, ouvrez puis fermez les réponses, et guidez la correction."
-                          : "Chaque étudiant voit uniquement ses réponses face au corrigé expert et sa note, dès sa soumission."}
-                      </small>
-                    </label>
-                  </>
-                )}
-                <Btn disabled={saving || busy || conflict} onClick={next}>
-                  {dirty && step !== "prepare"
-                    ? "Enregistrer puis continuer"
-                    : workflowLabel(step)}{" "}
-                  <ArrowRight size={15} />
-                </Btn>
-                <Btn
-                  kind="outline"
-                  disabled={saving || busy || conflict || missing.length > 0}
-                  onClick={() => launch("trial")}
-                >
-                  <FlaskConical size={16} /> Tester comme participant
-                </Btn>
-              </>
-            )}
-          </div>
-          <div className="rail-card muted-rail">
-            <BookOpen size={18} />
-            <b>Versions et corrigés conservés</b>
-            <span>
-              Modifier le cas ne modifie jamais le questionnaire d’un lancement
-              existant. Un nouveau contenu clinique nécessite un nouveau panel.
-            </span>
-          </div>
-        </aside>
       </form>
       {!isNew && (
-        <section className="panel-card editor-history" id="history">
-          <div className="eyebrow">HISTORIQUE CONSERVÉ</div>
-          <h2>Lancements de ce PRC</h2>
+        <details className="panel-card editor-history" id="history">
+          <summary>Historique des lancements</summary>
           {query.data?.launches?.length ? (
             <div className="history-list">
               {query.data.launches.map((launch) => (
@@ -1043,12 +811,9 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               ))}
             </div>
           ) : (
-            <p>
-              Aucun lancement. Les futures activités et leurs résultats
-              resteront accessibles ici.
-            </p>
+            <p>Aucun lancement.</p>
           )}
-        </section>
+        </details>
       )}
     </AuthenticatedPage>
   );

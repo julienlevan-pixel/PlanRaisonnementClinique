@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -1287,7 +1286,6 @@ export function ObservationMatrix({
   alternativeDiagnosticId,
   onDiagnosisChange,
   expertPoints = false,
-  renderObservation,
 }: {
   idPrefix?: string;
   mobileRole?: Role;
@@ -1310,10 +1308,6 @@ export function ObservationMatrix({
   alternativeDiagnosticId?: string | null;
   onDiagnosisChange?: (role: Role, value: string | null) => void;
   expertPoints?: boolean;
-  renderObservation?: (
-    observation: { id: string; text: string; category: string },
-    index: number,
-  ) => ReactNode;
 }) {
   const points = (
     observation: { id: string; text: string },
@@ -1420,7 +1414,7 @@ export function ObservationMatrix({
     return (
       <button
         type="button"
-        disabled={disabled || !!renderObservation}
+        disabled={disabled}
         aria-label={`${role === "main" ? "Impression clinique" : "Impression clinique alternative"} : ${sign === "+" ? "En faveur" : "En défaveur"} — ${observation.text}`}
         aria-pressed={selected}
         className={`sign-choice ${selected ? `active ${sign === "+" ? "positive" : "negative"}` : ""}`}
@@ -1445,21 +1439,14 @@ export function ObservationMatrix({
       id={mobileRole ? `${idPrefix}-observation-matrix` : undefined}
       data-active-impression={mobileRole}
       data-expert={expertPoints || undefined}
-      className={`observation-choices prc-matrix-scroll${mobileRole ? " responsive-impression-matrix" : ""}${renderObservation ? "" : " clinical-response-matrix"}`}
-      aria-label={
-        renderObservation
-          ? "Création du tableau clinique"
-          : "Justification des deux impressions cliniques"
-      }
+      className={`observation-choices prc-matrix-scroll clinical-response-matrix${mobileRole ? " responsive-impression-matrix" : ""}`}
+      aria-label="Justification des deux impressions cliniques"
     >
-      <table
-        className={`prc-response-table${renderObservation ? " clinical-authoring-table" : ""}`}
-      >
+      <table className="prc-response-table">
         <caption>
-          {renderObservation
-            ? "Votre tableau clinique se construit ici, ligne par ligne"
-            : "Une liste de données cliniques, deux impressions cliniques indépendantes"}
-          {!renderObservation && observations.length > 0 && (
+          Une liste de données cliniques, deux impressions cliniques
+          indépendantes
+          {observations.length > 0 && (
             <button
               type="button"
               className="matrix-print-button"
@@ -1474,13 +1461,11 @@ export function ObservationMatrix({
             <th scope="col">Donnée clinique</th>
             <th scope="col" data-impression="main">
               <span
-                id={renderObservation ? undefined : `${idPrefix}-main-counter`}
+                id={`${idPrefix}-main-counter`}
                 tabIndex={-1}
                 className="matrix-counter"
               >
-                {renderObservation
-                  ? "Impression clinique"
-                  : `Principale · ${mainChoices.length}/5`}
+                Principale · {mainChoices.length}/5
               </span>
               {diagnostics && onDiagnosisChange && (
                 <DiagnosticSelect
@@ -1503,17 +1488,11 @@ export function ObservationMatrix({
             {hasAlternative && (
               <th scope="col" data-impression="alternative">
                 <span
-                  id={
-                    renderObservation
-                      ? undefined
-                      : `${idPrefix}-alternative-counter`
-                  }
+                  id={`${idPrefix}-alternative-counter`}
                   tabIndex={-1}
                   className="matrix-counter"
                 >
-                  {renderObservation
-                    ? "Impression clinique alternative"
-                    : `Alternative · ${alternativeChoices.length}/5`}
+                  Alternative · {alternativeChoices.length}/5
                 </span>
                 {diagnostics && onDiagnosisChange && (
                   <DiagnosticSelect
@@ -1543,16 +1522,12 @@ export function ObservationMatrix({
           {observations.map((observation, index) => (
             <tr key={observation.id}>
               <th scope="row">
-                {renderObservation ? (
-                  renderObservation(observation, index)
-                ) : (
-                  <span className="clinical-response-observation">
-                    <span className="clinical-response-number">
-                      {index + 1}.{" "}
-                    </span>
-                    <span>{observation.text}</span>
+                <span className="clinical-response-observation">
+                  <span className="clinical-response-number">
+                    {index + 1}.{" "}
                   </span>
-                )}
+                  <span>{observation.text}</span>
+                </span>
               </th>
               <td data-impression="main">
                 <div className="matrix-signs">

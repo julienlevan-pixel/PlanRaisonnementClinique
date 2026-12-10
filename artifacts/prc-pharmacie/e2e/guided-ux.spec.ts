@@ -130,13 +130,10 @@ test("the professor journey leads from a validated PRC to a session with that ca
   });
   await page.goto("/prc/case");
   const guide = page.getByRole("region", {
-    name: "Parcours du professeur",
+    name: "Actions du PRC",
     exact: true,
   });
-  await expect(guide.getByRole("listitem")).toHaveCount(4);
-  await expect(guide.locator('[aria-current="step"]')).toContainText(
-    "Organiser la séance",
-  );
+  await expect(page.getByText("4/4 · Organiser la séance", { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(

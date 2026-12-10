@@ -76,7 +76,7 @@ test("overview follows sessions while Mes PRC opens a separate searchable librar
   ).toHaveAttribute("href", `/prc/${id}`);
   await expect(
     caseList.getByRole("link", { name: "Nouveau PRC" }),
-  ).toHaveAttribute("href", "/prcs?new=1");
+  ).toHaveAttribute("href", "/prc/new");
   await expect(
     page.getByRole("region", { name: "Parcours du professeur" }),
   ).toHaveCount(0);
