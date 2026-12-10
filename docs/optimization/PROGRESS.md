@@ -38,3 +38,7 @@ Livrables de cette phase. [Plan directeur](MASTER_PLAN.md) · [Audit](ARCHITECTU
 ## Phase 2 réalisée localement
 
 Main vérifié par ls-remote à a90ebd3, plan importé de 264c6dc dans un worktree distinct. Les phases 2–5 sont autorisées. Lecture conditionnelle par signature toutes les 5 secondes dans la séance synchrone. Les changements déclenchent les lectures métier existantes. La signature porte sur l’état public de séance, les révélations, la révision de la copie propre et l’effectif du lobby. Aucun canal Realtime. La simple suppression du polling de contexte aurait perdu les transitions après publication du cas. À 100 étudiants et deux cas, pendant deux cycles stables en réponse, 400 → 200 appels, 2 200 → 600 instructions SQL, 825 980 → 22 800 octets JSON, hors en-têtes. Les transitions ajoutent des lectures. Le polling à 5 secondes conserve un délai de détection potentiellement supérieur à 2 secondes.
+
+## Phase 3 réalisée localement
+
+L’accusé inclut le lancement et la révision définitive. Un retry avec révision attendue peut retrouver la copie déjà soumise d’un ancien cas du même membre. Une copie absente ou une révision différente donne un conflit. Le navigateur vérifie l’accusé avant navigation. Le test PostgreSQL de séance ordonnée couvre le retry tardif, le refus pour un autre membre et la signature minimale. Les tests existants couvrent publication, histogrammes, autorisations professeur et projection. Aucune migration ou modification d’index.

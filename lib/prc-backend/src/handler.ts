@@ -3644,6 +3644,22 @@ async function handle(request: Request): Promise<Response> {
 
   if (path === "/api/participant/submit" && method === "POST") {
     const { participant, launch } = await participantContext(request);
+    const submissionInput = request.body ? await body(request) : {};
+    if (participant.teachingSessionId && submissionInput.launchId !== launch.id) {
+      // An acknowledgement can be lost immediately before the teacher advances.
+      // Only the member's own immutable copy can satisfy a revision-bound retry.
+      if (typeof submissionInput.launchId === "string" && Number.isInteger(submissionInput.expectedRevision)) {
+        const old = await pool.query(
+          `SELECT r.* FROM prc_private.responses r
+           JOIN prc_private.participants p ON p.id=r.participant_id
+           WHERE p.teaching_member_id=$1 AND p.launch_id::text=$2
+           AND r.state='submitted' AND r.revision=$3::bigint+1`,
+          [participant.teachingMemberId, submissionInput.launchId, submissionInput.expectedRevision],
+        );
+        if (old.rows[0]) return send({ ...mapResponse(old.rows[0]), launchId: old.rows[0].launch_id, submittedAt: old.rows[0].submitted_at });
+      }
+      fail(409, "Le cas actif a changé. Actualisez avant de transmettre.");
+    }
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -3660,9 +3676,13 @@ async function handle(request: Request): Promise<Response> {
       const response = responseResult.rows[0];
       if (!response) fail(404, "Copie introuvable.");
       if (response.state === "submitted") {
+        if (submissionInput.expectedRevision !== undefined &&
+            submissionInput.expectedRevision !== Number(response.revision) - 1)
+          fail(409, "La révision confirmée ne correspond pas à votre demande.");
         await client.query("COMMIT");
         return send({
           ...mapResponse(response),
+          launchId: launch.id,
           submittedAt: response.submitted_at,
         });
       }
@@ -3671,12 +3691,6 @@ async function handle(request: Request): Promise<Response> {
       const liveSession = lockedLaunch.rows[0].reveals.liveSession;
       if (liveSession && liveSession.phase !== "answering")
         fail(409, "Le professeur n’a pas encore ouvert les réponses.");
-      const submissionInput = request.body ? await body(request) : {};
-      if (
-        participant.teachingSessionId &&
-        submissionInput.launchId !== launch.id
-      )
-        fail(409, "Le cas actif a changé. Actualisez avant de transmettre.");
       if (
         submissionInput.expectedRevision !== undefined &&
         (!Number.isInteger(submissionInput.expectedRevision) ||
@@ -3778,6 +3792,7 @@ async function handle(request: Request): Promise<Response> {
       await client.query("COMMIT");
       return send({
         ...mapResponse(updated.rows[0]),
+        launchId: launch.id,
         submittedAt: new Date(updated.rows[0].submitted_at).toISOString(),
       });
     } catch (error) {

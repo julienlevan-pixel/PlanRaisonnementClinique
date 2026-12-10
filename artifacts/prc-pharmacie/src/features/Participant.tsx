@@ -851,7 +851,7 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
     }
     setSubmitting(true);
     try {
-      const result = await api<SavedResponse>(
+      const result = await api<SavedResponse & { launchId?: string }>(
         "/api/participant/submit",
         "POST",
         {
@@ -859,7 +859,10 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
           launchId: review.launchId,
         },
       );
-      setSubmitted(result.state === "submitted");
+      if (result.state !== "submitted" || result.revision !== review.revision + 1 ||
+          (result.launchId !== undefined && result.launchId !== review.launchId))
+        throw new Error("Accusé incohérent. Rechargez la copie pour vérifier sa transmission.");
+      setSubmitted(true);
       setDirty(false);
       setLocation("/participant/results");
     } catch (error) {

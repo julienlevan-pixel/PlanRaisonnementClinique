@@ -1225,6 +1225,15 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     await host.session.call(`/launches/${second.id}/session`,'POST',{action:'open'});
     await learner.call('/participant/response','PUT',{...answer(a),revision:0,launchId:first.id},409);
     await learner.call('/participant/submit','POST',{launchId:first.id},409);
+    const historicReceipt = await learner.call('/participant/submit','POST',{launchId:first.id,expectedRevision:1});
+    assert.equal(historicReceipt.launchId,first.id);
+    assert.equal(historicReceipt.revision,2);
+    await partial.call('/participant/submit','POST',{launchId:first.id,expectedRevision:1},409);
+    await learner.call('/participant/submit','POST',{launchId:first.id,expectedRevision:0},409);
+    const pulse = await learner.call('/participant/pulse');
+    assert.deepEqual(Object.keys(pulse).sort(),['launchId','signature','status']);
+    assert.equal(pulse.launchId,second.id);
+    await anonymous.call('/participant/pulse','GET',undefined,401);
     await submitCase(learner,b,second.id); await submitCase(partial,b,second.id);
     await host.session.call(`/launches/${second.id}/close`,'POST',{});
     await host.session.call(`/launches/${second.id}/publish`,'POST',{});
