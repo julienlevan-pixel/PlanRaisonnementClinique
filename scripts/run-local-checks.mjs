@@ -62,7 +62,7 @@ try {
   await run(pg("psql"), ["--host", host, "--port", port, "--dbname", database, "-v", "ON_ERROR_STOP=1", "-c", `DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='anon') THEN CREATE ROLE anon NOLOGIN; END IF; IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='authenticated') THEN CREATE ROLE authenticated NOLOGIN; END IF; END $$;`]);
   await run(process.execPath, ["--import", "tsx", "./src/scripts/migrate.ts"], backend);
   if (mode === "integration") await run(process.execPath, ["--import", "tsx", "--test", "./src/workflow.integration.test.ts"], backend);
-  else if (mode === "load") await run(process.execPath, ["--import", "tsx", "./src/tools/load.ts"], backend);
+  else if (mode === "load") await run(process.execPath, ["--import", "tsx", process.env.PRC_LOAD_PROFILE === "lesson" ? "./src/tools/lesson-load.ts" : "./src/tools/load.ts"], backend);
   else {
     await run(process.execPath, ["--import", "tsx", "./src/scripts/init-admin.ts"], backend);
     await run("pnpm", ["--filter", "@workspace/api-server", "run", "build:netlify"]);

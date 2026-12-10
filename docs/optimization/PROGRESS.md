@@ -34,3 +34,7 @@ Dernière mise à jour : 10 décembre 2026. Phase 1 terminée sur le périmètre
 | Capacité à 300 et marge à 500 | Mesurer sur la cible de test avec la campagne A–G et collecter métriques, erreurs et invariants de sécurité. | 4 |
 
 Livrables de cette phase. [Plan directeur](MASTER_PLAN.md) · [Audit](ARCHITECTURE_AUDIT.md) · [Feuille de route](ROADMAP.md).
+
+## Phase 2 réalisée localement
+
+Main vérifié par ls-remote à a90ebd3, plan importé de 264c6dc dans un worktree distinct. Les phases 2–5 sont autorisées. Lecture conditionnelle par signature toutes les 5 secondes dans la séance synchrone. Les changements déclenchent les lectures métier existantes. La signature porte sur l’état public de séance, les révélations, la révision de la copie propre et l’effectif du lobby. Aucun canal Realtime. La simple suppression du polling de contexte aurait perdu les transitions après publication du cas. À 100 étudiants et deux cas, pendant deux cycles stables en réponse, 400 → 200 appels, 2 200 → 600 instructions SQL, 825 980 → 22 800 octets JSON, hors en-têtes. Les transitions ajoutent des lectures. Le polling à 5 secondes conserve un délai de détection potentiellement supérieur à 2 secondes.

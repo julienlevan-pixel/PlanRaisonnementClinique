@@ -26,6 +26,7 @@ import {
   GradeDistribution,
   type GradeDistributionData,
 } from "./GradeDistribution";
+import { TeachingPolling } from "./TeachingPolling";
 import "./teaching-sessions.css";
 
 type CaseOption = {
@@ -1106,16 +1107,36 @@ export function TeachingParticipantBoundary({
         };
         report?: Report;
       }>("/api/participant/teaching-session"),
-    refetchInterval: (q) =>
-      q.state.data?.session &&
-      (q.state.data.session.status === "open" ||
-        q.state.data.session.groupFinished === false)
-        ? 5000
-        : false,
+    refetchInterval: (q) => {
+      const session = q.state.data?.session;
+      return session?.deliveryMode === "asynchronous" &&
+        (session.status === "open" || session.groupFinished === false) ? 5000 : false;
+    },
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     retry: false,
   });
+  const session = query.data?.session;
+  const guided = session?.status === "open" && session.deliveryMode !== "asynchronous";
+  const pulse = useQuery({
+    queryKey: ["teaching-pulse", session?.id],
+    queryFn: () => api<{launchId: string, status: string, signature: string}>("/api/participant/pulse"),
+    enabled: guided,
+    refetchInterval: guided ? 5000 : false,
+    refetchIntervalInBackground: false,
+  });
+  useEffect(() => {
+    if (!guided || !pulse.data) return;
+    if (pulse.data.launchId !== session?.currentLaunchId || pulse.data.status !== session.status) {
+      void cache.invalidateQueries({ queryKey: ["teaching-member-context"] });
+    } else {
+      void cache.invalidateQueries({ queryKey: ["/api/participant/state"] });
+    }
+  }, [cache, guided, pulse.data, session?.currentLaunchId, session?.status]);
+  const { refetch: refreshSession } = query;
+  useEffect(() => {
+    if (guided && pulse.isError) void refreshSession();
+  }, [guided, pulse.isError, pulse.errorUpdatedAt, refreshSession]);
   const advance = useMutation({
     mutationFn: () =>
       api("/api/participant/teaching-session/next", "POST", {
@@ -1189,7 +1210,7 @@ export function TeachingParticipantBoundary({
               automatiquement. Reprenez avec le même navigateur.
             </p>
           )}
-          {children}
+          <TeachingPolling.Provider value={guided && !!pulse.data && !pulse.isError}>{children}</TeachingPolling.Provider>
           {s.deliveryMode === "asynchronous" &&
             s.currentSubmitted &&
             location === "/participant/results" && (

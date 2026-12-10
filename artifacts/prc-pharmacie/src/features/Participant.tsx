@@ -1,10 +1,12 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
   type FormEvent,
 } from "react";
+import { TeachingPolling } from "./TeachingPolling";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -420,13 +422,14 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   });
+  const sharedPolling = useContext(TeachingPolling);
   const stateQuery = useQuery({
     queryKey: ["/api/participant/state"],
     queryFn: () => api<ActivityState>("/api/participant/state"),
     enabled: !!responseQuery.data && online && visible,
     refetchInterval: (query) => {
       const state = query.state.data;
-      return online &&
+      return !sharedPolling && online &&
         visible &&
         !state?.published &&
         !(
@@ -1598,6 +1601,7 @@ export function ParticipantResults({
     results.data?.role === "panel"
       ? !results.data.panel.referenceVisible
       : results.data?.status !== "published";
+  const sharedPolling = useContext(TeachingPolling);
   const state = useQuery({
     queryKey: ["/api/participant/state"],
     queryFn: () => api<ActivityState>("/api/participant/state"),
@@ -1611,7 +1615,7 @@ export function ParticipantResults({
       visible &&
       waiting,
     refetchInterval:
-      online && visible && waiting
+      !sharedPolling && online && visible && waiting
         ? results.data?.guidedReview
           ? 5000
           : 15000

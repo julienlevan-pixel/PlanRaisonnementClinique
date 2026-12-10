@@ -3471,6 +3471,27 @@ async function handle(request: Request): Promise<Response> {
     }
   }
 
+  if (path === "/api/participant/pulse" && method === "GET") {
+    const participant = await requireParticipant(request);
+    if (!participant.teachingMemberId) fail(404, "Séance introuvable.");
+    const result = await pool.query(
+      `SELECT l.id AS "launchId", s.status,
+              md5(jsonb_build_array(l.status, l.reveals, r.revision,
+                CASE WHEN l.reveals->'liveSession'->>'phase' = 'lobby'
+                     THEN (SELECT count(*) FROM prc_private.participants WHERE launch_id=l.id)
+                END)::text) AS signature
+       FROM prc_private.teaching_members m
+       JOIN prc_private.teaching_sessions s ON s.id=m.session_id
+       JOIN prc_private.teaching_session_cases c ON c.session_id=s.id AND c.position=s.current_position
+       JOIN prc_private.launches l ON l.id=c.launch_id
+       JOIN prc_private.participants p ON p.launch_id=l.id AND p.teaching_member_id=m.id
+       JOIN prc_private.responses r ON r.participant_id=p.id
+       WHERE m.id=$1`, [participant.teachingMemberId],
+    );
+    if (!result.rows[0]) fail(404, "Cas introuvable.");
+    return send(result.rows[0]);
+  }
+
   if (path === "/api/participant/state" && method === "GET") {
     const participant = await requireParticipant(request);
     const result = await pool.query(
