@@ -1,16 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Check,
-  Eye,
-  FlaskConical,
-  Plus,
-  Save,
-  Undo2,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Check, Eye, Plus, Save, Undo2, X } from "lucide-react";
 import { Link, useLocation, useParams } from "wouter";
 import {
   getGetWorkspaceSummaryQueryKey,
@@ -27,17 +17,11 @@ import {
   Loading,
   SectionTitle,
 } from "../app/ui";
-import { dateLabel, getError } from "../app/utils";
+import { getError } from "../app/utils";
 import { CasePreview } from "./CasePreview";
-import { ProfessorStage } from "./ProfessorJourney";
 import { Sharing } from "./Sharing";
-import { DemoStudentSessions } from "./DemoStudentSessions";
 import "./student-review.css";
-import {
-  workflowLabel,
-  type Observation,
-  type PrcDetail,
-} from "./library-model";
+import { type Observation, type PrcDetail } from "./library-model";
 import "./library-editor.css";
 
 type DraftObservation = Observation & { placeholder?: true };
@@ -116,17 +100,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
   const [sharingOpen, setSharingOpen] = useState(false);
   const [conflict, setConflict] = useState(false);
   const baseVersion = useRef<number | null>(null);
-  const [deliveryMode, setDeliveryMode] = useState<
-    "synchronous" | "asynchronous"
-  >("synchronous");
-  const [panelMode, setPanelMode] = useState<"synchronous" | "asynchronous">(
-    "synchronous",
-  );
-  const [trial, setTrial] = useState<{
-    invitationUrl: string;
-    code: string;
-    launch: { id: string };
-  } | null>(null);
   const loaded = useRef<string | null>(null);
   const pendingObservationFocus = useRef<string | null>(null);
   useEffect(() => {
@@ -144,9 +117,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
       setConflict(false);
       setDirty(false);
       setHistory([]);
-      setTrial(null);
-      setDeliveryMode("synchronous");
-      setPanelMode("synchronous");
       setError("");
       setStatus("");
       loaded.current = prcId;
@@ -157,7 +127,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
       !query.data ||
       dirty ||
       saving ||
-      busy ||
       conflict ||
       loaded.current !== prcId ||
       query.data.version === baseVersion.current
@@ -166,9 +135,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
     setForm(fromDocument(query.data));
     baseVersion.current = query.data.version;
     setStatus("Version récente chargée");
-  }, [query.data, dirty, saving, busy, conflict, prcId]);
-  const canManageSessions =
-    isNew || query.data?.permissions?.manageSessions !== false;
+  }, [query.data, dirty, saving, conflict, prcId]);
   const newerVersion =
     !isNew &&
     !!query.data &&
@@ -257,20 +224,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
   const observationCount = form.observations.filter((row) =>
     row.text.trim(),
   ).length;
-  const missing = [
-    !form.name.trim() && "prc-name",
-    !form.scenario.trim() && "prc-scenario",
-    (extended
-      ? diagnosticCount
-      : new Set(form.diagnostics.map((label) => label.trim()).filter(Boolean))
-          .size) < (extended ? 4 : 2) && "prc-diagnostics",
-    observationCount < (extended ? 20 : 5) && "prc-observations",
-  ].filter((field): field is string => typeof field === "string");
-  const focus = (id: string) => {
-    const element = document.getElementById(id);
-    element?.scrollIntoView({ behavior: "smooth", block: "center" });
-    element?.focus();
-  };
   const save = async (): Promise<PrcDetail> => {
     setSaving(true);
     setError("");
@@ -327,62 +280,11 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
     event.preventDefault();
     save().catch(() => {});
   };
-  const launch = async (role: "panel" | "students" | "trial") => {
-    if (!canManageSessions || conflict) return;
-    if (missing.length) {
-      setError(
-        "Complétez les éléments indiqués avant de lancer le questionnaire. Un brouillon incomplet peut être enregistré.",
-      );
-      focus(missing[0]);
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const document = isNew || dirty ? await save() : query.data!;
-      if (role === "trial") {
-        const result = await api<{
-          invitationUrl: string;
-          code: string;
-          launch: { id: string };
-        }>(`/api/prcs/${document.id}/trial`, "POST", {});
-        setTrial(result);
-        cache.invalidateQueries({ queryKey: ["editor", document.id] });
-      } else {
-        const result = await api<{ id: string }>(
-          `/api/prcs/${document.id}/launches`,
-          "POST",
-          {
-            role,
-            sessionMode: role === "students" ? deliveryMode : panelMode,
-            ...(role === "students" ? { deliveryMode } : {}),
-          },
-        );
-        navigate(`/activity/${result.id}`);
-      }
-    } catch (cause) {
-      setError(getError(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
   const canPreview =
     preview ||
     !!form.scenario.trim() ||
     form.diagnostics.some((label) => label.trim()) ||
     form.observations.some((observation) => observation.text.trim());
-  const step = missing.length
-    ? "prepare"
-    : dirty
-      ? "panel"
-      : query.data?.workflow?.step || "panel";
-  const next = () => {
-    if (!dirty && query.data?.workflow?.panelLaunchId && step !== "students") {
-      navigate(`/activity/${query.data.workflow.panelLaunchId}`);
-      return;
-    }
-    launch(step === "students" ? "students" : "panel");
-  };
   if (!isNew && query.isLoading)
     return (
       <AuthenticatedPage actions={actions}>
@@ -433,17 +335,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
         </div>
       </div>
       <SectionTitle
-        eyebrow={
-          query.data?.isDemo ? "DÉMONSTRATION — DONNÉES FICTIVES" : undefined
-        }
         title={isNew ? "Nouveau PRC" : form.name || "PRC sans nom"}
-        aside={
-          query.data?.archived ? (
-            <span className="editor-version">Archivé</span>
-          ) : (
-            <ProfessorStage step={step} />
-          )
-        }
       />
       <div className="editor-progress">
         <span className="save-status" role="status">
@@ -484,106 +376,8 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
           </Btn>
         </section>
       )}
-      {step !== "prepare" && canManageSessions && !query.data?.archived && (
-        <section
-          className="panel-card editor-workflow-actions"
-          aria-label="Actions du PRC"
-        >
-          {step === "students" && (
-            <Link
-              className="btn btn-primary"
-              href={`/seances?new=1&prcId=${encodeURIComponent(prcId)}`}
-            >
-              Préparer une séance avec ce PRC
-            </Link>
-          )}
-          {(step === "students" ||
-            (step === "panel" &&
-              (dirty || !query.data?.workflow?.panelLaunchId))) && (
-            <label className="student-delivery">
-              <span id="editor-delivery-label">
-                {step === "students"
-                  ? "Modalité du groupe étudiant"
-                  : "Modalité du panel expert"}
-              </span>
-              <select
-                aria-labelledby="editor-delivery-label"
-                value={step === "students" ? deliveryMode : panelMode}
-                disabled={saving || busy}
-                onChange={(event) => {
-                  const mode =
-                    event.target.value === "asynchronous"
-                      ? "asynchronous"
-                      : "synchronous";
-                  if (step === "students") setDeliveryMode(mode);
-                  else setPanelMode(mode);
-                }}
-              >
-                <option value="synchronous">Synchrone</option>
-                <option value="asynchronous">Asynchrone</option>
-              </select>
-            </label>
-          )}
-          <Btn
-            kind={step === "students" ? "outline" : "primary"}
-            disabled={saving || busy || conflict}
-            onClick={next}
-          >
-            {dirty ? "Enregistrer puis continuer" : workflowLabel(step)}{" "}
-            <ArrowRight size={15} />
-          </Btn>
-          <Btn
-            kind="outline"
-            disabled={saving || busy || conflict}
-            onClick={() => launch("trial")}
-          >
-            <FlaskConical size={16} /> Tester comme participant
-          </Btn>
-          {step === "students" && query.data?.workflow?.panelLaunchId && (
-            <Link
-              className="library-text-link"
-              href={`/activity/${query.data.workflow.panelLaunchId}`}
-            >
-              Consulter ou personnaliser le barème du corrigé
-            </Link>
-          )}
-        </section>
-      )}
       {sharingOpen && !isNew && <Sharing prcId={prcId} />}
 
-      {query.data?.isDemo && canManageSessions && (
-        <DemoStudentSessions
-          document={query.data}
-          blocked={dirty || saving || busy || conflict || newerVersion}
-        />
-      )}
-
-      {trial && (
-        <section className="trial-banner" role="status">
-          <FlaskConical size={24} />
-          <div>
-            <b>Votre lancement d’essai est prêt</b>
-            <p>
-              Il utilise le vrai questionnaire, mais ses copies sont exclues des
-              panels et corrigés réels. Code : <strong>{trial.code}</strong>.
-            </p>
-            <a
-              className="trial-link"
-              href={trial.invitationUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Ouvrir le questionnaire d’essai <ArrowRight size={15} />
-            </a>
-            <Link
-              className="library-text-link"
-              href={`/activity/${trial.launch.id}`}
-            >
-              Voir le suivi de l’essai
-            </Link>
-          </div>
-        </section>
-      )}
       {preview && (
         <CasePreview
           title="Prévisualisation du questionnaire"
@@ -593,9 +387,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               id: `preview-diagnostic-${index}`,
               label,
             })),
-            demonstrationLabel: query.data?.isDemo
-              ? "Démonstration — données fictives"
-              : undefined,
           }}
         />
       )}
@@ -621,7 +412,7 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               maxLength={160}
               value={form.name}
               onChange={(event) => update("name", event.target.value)}
-              placeholder="Ex. Toux"
+              placeholder="Nom du PRC"
             />
             <Area
               id="prc-scenario"
@@ -632,16 +423,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               onChange={(event) => update("scenario", event.target.value)}
               placeholder="Présentez la situation, les antécédents et le contexte de consultation…"
             />
-            <details className="editor-advanced">
-              <summary>Consignes aux participants</summary>
-              <Area
-                label="Consignes"
-                maxLength={5000}
-                rows={4}
-                value={form.instructions}
-                onChange={(event) => update("instructions", event.target.value)}
-              />
-            </details>
           </section>
           <section
             className="panel-card editor-card"
@@ -807,38 +588,6 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
           </section>
         </fieldset>
       </form>
-      {!isNew && (
-        <details className="panel-card editor-history" id="history">
-          <summary>Historique des lancements</summary>
-          {query.data?.launches?.length ? (
-            <div className="history-list">
-              {query.data.launches.map((launch) => (
-                <Link href={`/activity/${launch.id}`} key={launch.id}>
-                  <span>
-                    <b>{launch.name || form.name}</b>
-                    <small>
-                      {launch.isTrial
-                        ? "Essai isolé"
-                        : launch.role === "panel"
-                          ? "Panel"
-                          : "Groupe étudiant"}{" "}
-                      · {dateLabel(launch.createdAt)} · Version{" "}
-                      {launch.caseVersion || "—"}
-                    </small>
-                  </span>
-                  <span>
-                    {launch.submissionCount}/{launch.participantCount} copies ·{" "}
-                    {launch.status}
-                  </span>
-                  <ArrowRight size={16} />
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p>Aucun lancement.</p>
-          )}
-        </details>
-      )}
     </AuthenticatedPage>
   );
 }

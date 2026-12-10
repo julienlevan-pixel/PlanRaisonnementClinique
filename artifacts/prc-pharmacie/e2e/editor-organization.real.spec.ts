@@ -1,0 +1,230 @@
+import { test, expect } from "@playwright/test";
+test.skip(
+  process.env.PRC_E2E_REAL_DATABASE !== "1",
+  "Requires disposable local PostgreSQL.",
+);
+test("editor and organization real PostgreSQL regression", async ({
+  browser,
+  baseURL,
+}, testInfo) => {
+  test.setTimeout(120000);
+  if (!baseURL || new URL(baseURL).hostname !== "127.0.0.1")
+    throw Error("Local only");
+  const owner = await browser.newContext({ baseURL }),
+    guest = await browser.newContext({ baseURL });
+  try {
+    const page = await owner.newPage(),
+      student = await guest.newPage();
+    await page.goto("/login");
+    await page
+      .getByLabel("Identifiant", { exact: true })
+      .fill(process.env.PRC_E2E_ADMIN_USERNAME!);
+    await page
+      .getByLabel("Mot de passe", { exact: true })
+      .fill(process.env.PRC_E2E_ADMIN_PASSWORD!);
+    await page
+      .getByRole("button", { name: "Se connecter", exact: true })
+      .click();
+    await page
+      .getByLabel("Mot de passe actuel", { exact: true })
+      .fill(process.env.PRC_E2E_ADMIN_PASSWORD!);
+    await page
+      .getByLabel("Nouveau mot de passe (12 caractères minimum)", {
+        exact: true,
+      })
+      .fill("Synthetic-updated-password-2026");
+    await page
+      .getByRole("button", { name: "Mettre à jour", exact: true })
+      .click();
+    await expect(
+      page.getByText("Modification du mot de passe requise", { exact: true }),
+    ).toHaveCount(0);
+    async function api(path: string, data?: unknown, method = "POST") {
+      const r = await page.request.fetch("/api" + path, {
+        method,
+        headers: { origin: baseURL! },
+        ...(data === undefined ? {} : { data }),
+      });
+      return { status: r.status(), data: await r.json() };
+    }
+    await page.goto("/prc/new");
+    await expect(page.locator("#prc-diagnostics textarea")).toHaveCount(4);
+    await expect(
+      page.locator(
+        ".editor-workflow-actions,.trial-banner,.demo-student-sessions,.editor-history",
+      ),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("link", {
+        name: "Préparer une séance avec ce PRC",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await page
+      .getByLabel("Nom du PRC", { exact: true })
+      .fill("Cas fictif pour organisation");
+    await page
+      .getByRole("button", { name: "Enregistrer", exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp("/prc/[0-9a-f-]+$"));
+    await expect(page.locator(".editor-workflow-actions")).toHaveCount(0);
+    const sample = await (await page.request.get("/api/demo-case")).json();
+    const doc = await api("/prcs", {
+      name: "Toux",
+      scenario: sample.scenario,
+      diagnostics: ["A", "B", "C", "D"],
+      observations: Array.from({ length: 20 }, (_, i) => ({
+        text: "Observation fictive " + i,
+        position: i,
+      })),
+    });
+    expect(doc.status).toBe(201);
+    await page.goto("/prc/" + doc.data.id);
+    await expect(
+      page.getByRole("textbox", { name: "Scénario clinique", exact: true }),
+    ).toHaveValue(sample.scenario);
+    await expect(
+      page.locator(".editor-workflow-actions,.demo-student-sessions"),
+    ).toHaveCount(0);
+    await page.screenshot({
+      path: testInfo.outputPath("toux-editeur.png"),
+      fullPage: true,
+    });
+
+    const panel = await api("/prcs/" + doc.data.id + "/launches", {
+      role: "panel",
+    });
+    expect(panel.status).toBe(201);
+    let r = await student.request.post(
+      "/api/launches/" + panel.data.id + "/join",
+      {
+        headers: { origin: baseURL },
+        data: {
+          pseudonym: "Expert fictif",
+          code: panel.data.code,
+          joinKey: crypto.randomUUID(),
+        },
+      },
+    );
+    expect(r.ok()).toBeTruthy();
+    const answer = {
+      revision: 0,
+      mainDiagnosticId: doc.data.diagnostics[0].id,
+      alternativeDiagnosticId: doc.data.diagnostics[1].id,
+      mainChoices: doc.data.observations
+        .slice(0, 5)
+        .map((o: any) => ({ observationId: o.id, sign: "+", points: 1 })),
+      alternativeChoices: doc.data.observations
+        .slice(5, 10)
+        .map((o: any) => ({ observationId: o.id, sign: "-", points: 1 })),
+    };
+    expect(
+      (
+        await student.request.put("/api/participant/response", {
+          headers: { origin: baseURL },
+          data: answer,
+        })
+      ).ok(),
+    ).toBeTruthy();
+    expect(
+      (
+        await student.request.post("/api/participant/submit", {
+          headers: { origin: baseURL },
+          data: {},
+        })
+      ).ok(),
+    ).toBeTruthy();
+    for (const [route, data] of [
+      ["close", {}],
+      ["reference/generate", { minimumPanelSize: 1 }],
+      ["reference/validate", { explanation: "Fictif" }],
+    ] as const)
+      expect(
+        (await api("/launches/" + panel.data.id + "/" + route, data)).status,
+      ).toBe(200);
+    await page.goto("/seances?new=1");
+    await expect(page.locator(".teaching-session-list")).toHaveCount(0);
+    await page
+      .getByLabel("Nom de la séance", { exact: true })
+      .fill("Séance à supprimer");
+    await page.getByRole("checkbox", { name: /Toux/ }).check();
+    await page
+      .getByLabel("Code de la séance (facultatif)", { exact: true })
+      .fill("abc123");
+    await page
+      .getByRole("button", { name: "Vérifier la séance", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Créer la séance (1 cas)", exact: true })
+      .click();
+    await expect(page).toHaveURL(new RegExp("/seances/[0-9a-f-]+$"));
+    const id = new URL(page.url()).pathname.split("/").pop();
+    const input = {
+      name: "Collision fictive",
+      role: "students",
+      prcIds: [doc.data.id],
+      code: "ABC123",
+    };
+    expect((await api("/teaching-sessions", input)).status).toBe(409);
+    expect(
+      (await api("/teaching-sessions", { ...input, code: "12" })).status,
+    ).toBe(400);
+    expect(
+      (await api("/teaching-sessions", { ...input, code: "1234567" })).status,
+    ).toBe(400);
+    const fresh = await browser.newContext({ baseURL });
+    const learner = await fresh.newPage();
+    await learner.goto("/join/abc123");
+    await learner.getByLabel(/^Votre nom/).fill("Étudiant fictif");
+    await learner
+      .getByRole("button", { name: "Rejoindre la séance", exact: true })
+      .click();
+    await expect(learner).toHaveURL(new RegExp("/participant$"));
+    expect(
+      (
+        await learner.request.delete("/api/teaching-sessions/" + id, {
+          headers: { origin: baseURL },
+          data: { confirm: true },
+        })
+      ).status(),
+    ).toBe(401);
+    await page
+      .getByRole("button", { name: "Présenter le cas", exact: true })
+      .click();
+    page.once("dialog", (d) => d.accept());
+    await page
+      .getByRole("button", { name: "Supprimer la séance", exact: true })
+      .click();
+    await expect(page).toHaveURL("/seances");
+    expect(
+      (await api("/teaching-sessions/" + id, undefined, "GET")).status,
+    ).toBe(404);
+    expect((await api("/prcs/" + doc.data.id, undefined, "GET")).status).toBe(
+      200,
+    );
+    expect((await api("/demo", {})).status).toBe(410);
+    await learner.goto("/");
+    await expect(
+      learner.getByRole("heading", {
+        name: "Présentation du cas — Toux",
+        exact: true,
+      }),
+    ).toBeVisible();
+    const scenario = await (await learner.request.get("/api/demo-case")).json();
+    expect(scenario.scenario.split("\n\n")).toHaveLength(6);
+    expect(scenario.scenario.indexOf("auscultation")).toBeLessThan(
+      scenario.scenario.indexOf("ramipril"),
+    );
+    await expect(
+      learner.getByText("Découvrir l’exemple « Toux »", { exact: true }),
+    ).toHaveCount(0);
+    await learner.screenshot({
+      path: testInfo.outputPath("toux-accueil.png"),
+      fullPage: true,
+    });
+    await fresh.close();
+  } finally {
+    await owner.close();
+    await guest.close();
+  }
+});

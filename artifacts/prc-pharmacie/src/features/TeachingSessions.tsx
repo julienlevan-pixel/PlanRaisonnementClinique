@@ -122,6 +122,7 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
   const [deliveryMode, setDeliveryMode] = useState<
     "synchronous" | "asynchronous"
   >("synchronous");
+  const [code, setCode] = useState("");
   const [archived, setArchived] = useState(false);
   const [preparation, setPreparation] = useState<TeachingPreparation | null>(
     null,
@@ -136,6 +137,7 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
     mutationFn: () =>
       api<{ id: string }>("/api/teaching-sessions", "POST", {
         name,
+        code,
         role,
         prcIds: ids,
         deliveryMode: role === "students" ? deliveryMode : "synchronous",
@@ -374,6 +376,15 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
                   {getError(preview.error)}
                 </p>
               )}
+              <Input
+                label="Code de la séance (facultatif)"
+                value={code}
+                onChange={(e) => setCode(e.target.value.toUpperCase())}
+                maxLength={6}
+                minLength={3}
+                pattern="[A-Za-z0-9]{3,6}"
+                placeholder="3 à 6 lettres ou chiffres"
+              />
               <Btn
                 type="submit"
                 disabled={
@@ -400,33 +411,36 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
           )}
         </form>
       )}
-      {list.isPending ? (
-        <Loading />
-      ) : (
-        <div className="teaching-session-list">
-          {list.data?.map((s) => (
-            <article className="panel-card" key={s.id}>
-              <div className="eyebrow">
-                {s.role === "students" ? "SÉANCE ÉTUDIANTE" : "PANEL EXPERT"}
-              </div>
-              <Status
-                value={s.status === "finished" ? "finished" : "in_progress"}
-              />
-              <h2>{s.name}</h2>
-              <p>
-                {s.caseCount} cas ·{" "}
-                {s.deliveryMode === "asynchronous" ? "Asynchrone" : "Synchrone"}{" "}
-                · {s.memberCount} participant(s) · Code <b>{s.code}</b>
-              </p>
-              <Link className="btn btn-outline" href={`/seances/${s.id}`}>
-                {s.status === "finished"
-                  ? "Consulter le bilan"
-                  : "Animer la séance"}
-              </Link>
-            </article>
-          ))}
-        </div>
-      )}
+      {!creating &&
+        (list.isPending ? (
+          <Loading />
+        ) : (
+          <div className="teaching-session-list">
+            {list.data?.map((s) => (
+              <article className="panel-card" key={s.id}>
+                <div className="eyebrow">
+                  {s.role === "students" ? "SÉANCE ÉTUDIANTE" : "PANEL EXPERT"}
+                </div>
+                <Status
+                  value={s.status === "finished" ? "finished" : "in_progress"}
+                />
+                <h2>{s.name}</h2>
+                <p>
+                  {s.caseCount} cas ·{" "}
+                  {s.deliveryMode === "asynchronous"
+                    ? "Asynchrone"
+                    : "Synchrone"}{" "}
+                  · {s.memberCount} participant(s) · Code <b>{s.code}</b>
+                </p>
+                <Link className="btn btn-outline" href={`/seances/${s.id}`}>
+                  {s.status === "finished"
+                    ? "Consulter le bilan"
+                    : "Animer la séance"}
+                </Link>
+              </article>
+            ))}
+          </div>
+        ))}
     </AuthenticatedPage>
   );
 }
@@ -647,6 +661,15 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
         cache.invalidateQueries({ queryKey: ["teaching-sessions"] }),
       ]),
   });
+  const remove = useMutation({
+    mutationFn: () =>
+      api(`/api/teaching-sessions/${sessionId}`, "DELETE", { confirm: true }),
+    onSuccess: async () => {
+      cache.removeQueries({ queryKey: ["teaching-session", sessionId] });
+      await cache.invalidateQueries({ queryKey: ["teaching-sessions"] });
+      navigate("/seances");
+    },
+  });
   const archive = useMutation({
     mutationFn: () =>
       api(`/api/teaching-sessions/${sessionId}/archive`, "POST", {
@@ -793,6 +816,21 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
               </a>
             }
           />
+          <Btn
+            kind="danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Supprimer cette séance, ses participants et leurs réponses ? Les PRC sont conservés.",
+                )
+              )
+                remove.mutate();
+            }}
+          >
+            Supprimer la séance
+          </Btn>
+          {remove.isError && <p role="alert">{getError(remove.error)}</p>}
           {s.role === "students" && s.status === "open" && (
             <section className="panel-card">
               <h2>
