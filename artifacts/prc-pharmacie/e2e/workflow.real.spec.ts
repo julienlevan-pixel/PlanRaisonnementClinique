@@ -81,19 +81,20 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       await changeInitialPassword(teacher, teacherInitial, teacherPassword);
       await teacher.getByRole('link', { name: 'Nouveau PRC', exact: true }).click();
       await teacher.getByLabel('Nom du PRC', { exact: true }).fill('Circuit navigateur — données fictives');
-      await teacher.getByRole('button', { name: 'Créer le brouillon', exact: true }).click();
-      await expect(teacher).toHaveURL(/\/prc\/[0-9a-f-]+$/);
-      prcPath = new URL(teacher.url()).pathname;
+      await expect(teacher).toHaveURL('/prc/new');
       await teacher.getByRole('textbox', { name: 'Scénario clinique', exact: true }).fill('Cas technique fictif utilisé uniquement pour vérifier le parcours complet dans une base jetable.');
       await teacher.getByRole('button', { name: 'Ajouter un diagnostic', exact: true }).click();
       await teacher.getByRole('textbox', { name: 'Diagnostic 1', exact: true }).fill('Hypothèse navigateur A');
       await teacher.getByRole('button', { name: 'Ajouter un diagnostic', exact: true }).click();
       await teacher.getByRole('textbox', { name: 'Diagnostic 2', exact: true }).fill('Hypothèse navigateur B');
-      await teacher.getByText('Importer plusieurs données (facultatif)', { exact: true }).click();
-      await teacher.getByRole('textbox', { name: 'Coller les observations, une par ligne', exact: true }).fill(Array.from({ length: 20 }, (_, index) => `Observation clinique fictive ${index + 1} | Examen physique`).join('\n'));
-      await teacher.getByRole('button', { name: 'Importer les lignes', exact: true }).click();
-      await expect(teacher.getByRole('textbox', { name: 'Texte de l’observation 20', exact: true })).toBeVisible();
+      const observations = teacher.getByRole('textbox', { name: /^Texte de l’observation / });
+      await expect(observations).toHaveCount(20);
+      for (let index = 0; index < 20; index++) {
+        await observations.nth(index).fill(`Observation clinique fictive ${index + 1}`);
+      }
       await teacher.getByRole('button', { name: 'Enregistrer', exact: true }).click();
+      await expect(teacher).toHaveURL(/\/prc\/[0-9a-f-]+$/);
+      prcPath = new URL(teacher.url()).pathname;
       await expect(teacher.getByRole('status').filter({ hasText: 'Enregistré en base' })).toBeVisible();
       await teacher.reload();
       await expect(teacher.getByRole('textbox', { name: 'Texte de l’observation 20', exact: true })).toHaveValue('Observation clinique fictive 20');
@@ -252,7 +253,7 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       expect((await colleague.request.get(`/api${prcPath.replace('/prc/', '/prcs/')}`)).status()).toBe(404);
     });
     await test.step('Toux is ready with ten fictitious experts and students can try both teacher-controlled modes', async () => {
-      await teacher.goto('/prcs');
+      await teacher.goto('/guide');
       await teacher.getByRole('button', { name: 'Ouvrir ma démonstration Toux', exact: true }).click();
       const demo = teacher.getByRole('region', { name: 'Essayer Toux avec des étudiants', exact: true });
       await expect(demo).toBeVisible({ timeout: 30000 });
