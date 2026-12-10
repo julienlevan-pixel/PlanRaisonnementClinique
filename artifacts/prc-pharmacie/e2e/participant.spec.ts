@@ -192,17 +192,17 @@ test("experts must rate their ten selected data before submitting; students neve
   ).toHaveCount(0);
 });
 
-test("submitted expert immediately sees all diagnostic tables and totals refresh while the panel is open", async ({
+test("submitted expert sees anonymous comparison tables after closure", async ({
   page,
 }) => {
   await page.clock.install();
-  let submissions = 3;
+  const submissions = 3;
   const info = { ...caseData, role: "panel" };
   await page.route("**/api/participant/results", (route) =>
     route.fulfill({
       json: {
         role: "panel",
-        status: "open",
+        status: "closed",
         published: false,
         case: info,
         score: null,
@@ -273,13 +273,6 @@ test("submitted expert immediately sees all diagnostic tables and totals refresh
   await expect(row).toContainText("1 / 3 · 3 pt");
   await expect(row).toContainText("8 pt");
   await expect(page.locator(".participant-score")).toHaveCount(0);
-  submissions = 4;
-  await page.clock.fastForward(15_100);
-  await expect(
-    page.getByText("4 réponse(s) définitive(s), vous compris.", {
-      exact: false,
-    }),
-  ).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(
     await page.evaluate(

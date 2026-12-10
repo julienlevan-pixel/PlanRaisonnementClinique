@@ -12,7 +12,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: "pnpm run dev",
+    command: "pnpm exec vite --config vite.config.ts --host 127.0.0.1",
     cwd: import.meta.dirname,
     env: { PORT: port, BASE_PATH: "/" },
     url: baseURL,

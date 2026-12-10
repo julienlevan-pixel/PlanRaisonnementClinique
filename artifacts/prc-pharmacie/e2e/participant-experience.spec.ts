@@ -572,7 +572,7 @@ test("a submitted expert sees their own impressions first and can expand every o
       case: { ...caseData, role: "panel" },
       response: copy,
       role: "panel",
-      status: "open",
+      status: "closed",
       published: false,
       score: null,
       components: {},

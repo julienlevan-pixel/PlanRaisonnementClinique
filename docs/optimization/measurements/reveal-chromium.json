@@ -1,0 +1,12 @@
+{
+  "transport": "real local Realtime + Chromium",
+  "idleMs": 6200,
+  "idleStateReads": 0,
+  "idleResultsReads": 0,
+  "revealResultReads": 1,
+  "commitToVisibleUpperBoundMs": 81,
+  "recoveredPublication": true,
+  "duplicated": 1,
+  "dropped": 1,
+  "recoveredCorrectionMs": 23300
+}

@@ -1,3 +1,4 @@
+import { revealTicket } from "./reveal-ticket.js";
 import { randomBytes } from "node:crypto";
 import { normalizeAccessCode } from "./access-code.js";
 import { AttendanceError, handleAttendance } from "./attendance.js";
@@ -36,6 +37,7 @@ import { deploymentDatabaseError } from "./deployment.js";
 import { buildStudentReview, type DeliveryMode } from "./student-review.js";
 import { gradeDistribution } from "./grade-distribution.js";
 import {
+  choiceAnalysisFromSnapshots,
   studentChoiceAnalysis,
   type ChoiceResponse,
 } from "./student-choice-analysis.js";
@@ -937,6 +939,21 @@ async function launchGradeDistribution(
   return gradeDistribution(result.rows, launchGrading(launch).maximum);
 }
 
+// Only immutable, collective counts enter this bounded cache. Each response still
+// applies the current reveal mask and computes personal feedback separately.
+const closedChoices = new Map<string, ReturnType<typeof choiceAnalysisFromSnapshots>>();
+function frozenChoices(launch: LaunchRow, panel: PanelSnapshot) {
+  if (!launch.closed_at || !launch.aggregate_snapshot) return undefined;
+  const key = [launch.id, launch.closed_at.toISOString(), launch.reference_id].join("/");
+  let choices = closedChoices.get(key);
+  if (!choices) {
+    choices = choiceAnalysisFromSnapshots(launch.case_snapshot,launch.aggregate_snapshot,panel);
+    if (closedChoices.size >= 8) closedChoices.delete(closedChoices.keys().next().value!);
+    closedChoices.set(key,choices);
+  }
+  return choices;
+}
+
 async function studentDiscussion(
   launch: LaunchRow,
   response?: ParticipantResponseData,
@@ -973,7 +990,7 @@ async function studentDiscussion(
       caseData: launch.case_snapshot,
       panel: reference.snapshot as PanelSnapshot,
       ...(comparisonVisible
-        ? { classroom: await getPanelSnapshot(launch, 1) }
+        ? { classroom: await getPanelSnapshot(launch, 1), classChoices:frozenChoices(launch,reference.snapshot as PanelSnapshot) }
         : {}),
       comparisonVisible,
       diagnosticIds,
@@ -1386,7 +1403,7 @@ async function lockTeaching(
   if (!result.rows[0]) fail(404, "Séance introuvable ou accès aux cas retiré.");
   return { session: result.rows[0], cases: await teachingCases(id, client) };
 }
-async function teachingReport(session: TeachingSessionRow, memberId?: string) {
+async function teachingRecords(session: TeachingSessionRow) {
   const cases = await teachingCases(session.id);
   const members = (
     await pool.query(
@@ -1406,11 +1423,12 @@ async function teachingReport(session: TeachingSessionRow, memberId?: string) {
         .filter((c) => !c.reveals.sessionSkipped)
         .reduce((sum, c) => sum + launchGrading(c).maximum, 0) * 100,
     ) / 100;
+  const byMemberAndLaunch = new Map(
+    copies.map((r) => [r.member_id + "/" + r.launch_id, r]),
+  );
   const records = members.map((member) => {
     const perCase = cases.map((c) => {
-      const response = copies.find(
-        (r) => r.member_id === member.id && r.launch_id === c.id,
-      );
+      const response = byMemberAndLaunch.get(member.id + "/" + c.id);
       const submitted = response?.state === "submitted";
       const visible =
         (c.status === "published" ||
@@ -1459,12 +1477,32 @@ async function teachingReport(session: TeachingSessionRow, memberId?: string) {
       cases: perCase,
     };
   });
+  return {
+    records,
+    maximum,
+    caseCount: cases.length,
+    memberCount: members.length,
+    gradedCaseCount: cases.filter((c) => !c.reveals.sessionSkipped).length,
+  };
+}
+
+// Share concurrent reads of a finished cohort. The private response is still
+// projected separately for each authenticated member after the read completes.
+const finishedReports = new Map<string, ReturnType<typeof teachingRecords>>();
+async function teachingReport(session: TeachingSessionRow, memberId?: string) {
+  let pending = finishedReports.get(session.id);
+  if (!pending) {
+    pending = teachingRecords(session);
+    if (session.status === "finished") {
+      pending = pending.finally(() => finishedReports.delete(session.id));
+      finishedReports.set(session.id, pending);
+    }
+  }
+  const { records, maximum, ...counts } = await pending;
   const own = records.find((r) => r.id === memberId);
   return {
     maximum,
-    caseCount: cases.length,
-    gradedCaseCount: cases.filter((c) => !c.reveals.sessionSkipped).length,
-    memberCount: members.length,
+    ...counts,
     ...(session.role === "students" &&
     maximum > 0 &&
     (!memberId ||
@@ -1515,6 +1553,9 @@ async function participantResultsData(
     ...(workflow
       ? { panel: {}, class: {}, reference: null }
       : await visibleAggregates(launch, published)),
+    ...(workflow?.deliveryMode === "synchronous" && launch.role === "students" &&
+        process.env.PRC_REVEAL_URL && process.env.PRC_REVEAL_PUBLIC_KEY &&
+        process.env.PRC_REVEAL_KID && process.env.PRC_REVEAL_ES256_PEM ? {revealSignal:true} : {}),
     guidedReview: !!workflow,
     deliveryMode: workflow?.deliveryMode ?? "synchronous",
     gradeDistribution: await launchGradeDistribution(launch),
@@ -1522,7 +1563,7 @@ async function participantResultsData(
       launch,
       responseRow ? mapResponse(responseRow) : undefined,
     ),
-    ...(launch.role === "panel" && submitted
+    ...(launch.role === "panel" && submitted && launch.status !== "open"
       ? { expertPanel: await getPanelSnapshot(launch, 1) }
       : {}),
   };
@@ -3471,6 +3512,28 @@ async function handle(request: Request): Promise<Response> {
     }
   }
 
+  if (path === "/api/participant/pulse" && method === "GET") {
+    const participant = await requireParticipant(request);
+    if (!participant.teachingMemberId) fail(404, "Séance introuvable.");
+    const result = await pool.query(
+      `SELECT l.id AS "launchId", s.status,
+              md5(jsonb_build_array(l.status, l.reveals, r.revision,
+                CASE WHEN l.reveals->'liveSession'->>'phase' IN ('lobby','case')
+                     THEN (SELECT count(*) FROM prc_private.participants WHERE launch_id=l.id)
+                END)::text) AS signature
+       FROM prc_private.teaching_members m
+       JOIN prc_private.teaching_sessions s ON s.id=m.session_id
+       JOIN prc_private.teaching_session_cases c ON c.session_id=s.id AND c.position=s.current_position
+       JOIN prc_private.launches l ON l.id=c.launch_id
+       JOIN prc_private.participants p ON p.launch_id=l.id AND p.teaching_member_id=m.id
+       JOIN prc_private.responses r ON r.participant_id=p.id
+       WHERE m.id=$1`,
+      [participant.teachingMemberId],
+    );
+    if (!result.rows[0]) fail(404, "Cas introuvable.");
+    return send(result.rows[0]);
+  }
+
   if (path === "/api/participant/state" && method === "GET") {
     const participant = await requireParticipant(request);
     const result = await pool.query(
@@ -3623,6 +3686,37 @@ async function handle(request: Request): Promise<Response> {
 
   if (path === "/api/participant/submit" && method === "POST") {
     const { participant, launch } = await participantContext(request);
+    const submissionInput = request.body ? await body(request) : {};
+    if (
+      participant.teachingSessionId &&
+      submissionInput.launchId !== launch.id
+    ) {
+      // An acknowledgement can be lost immediately before the teacher advances.
+      // Only the member's own immutable copy can satisfy a revision-bound retry.
+      if (
+        typeof submissionInput.launchId === "string" &&
+        Number.isSafeInteger(submissionInput.expectedRevision)
+      ) {
+        const old = await pool.query(
+          `SELECT r.* FROM prc_private.responses r
+           JOIN prc_private.participants p ON p.id=r.participant_id
+           WHERE p.teaching_member_id=$1 AND p.launch_id::text=$2
+           AND r.state='submitted' AND r.revision=$3::bigint+1`,
+          [
+            participant.teachingMemberId,
+            submissionInput.launchId,
+            submissionInput.expectedRevision,
+          ],
+        );
+        if (old.rows[0])
+          return send({
+            ...mapResponse(old.rows[0]),
+            launchId: old.rows[0].launch_id,
+            submittedAt: old.rows[0].submitted_at,
+          });
+      }
+      fail(409, "Le cas actif a changé. Actualisez avant de transmettre.");
+    }
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
@@ -3639,9 +3733,15 @@ async function handle(request: Request): Promise<Response> {
       const response = responseResult.rows[0];
       if (!response) fail(404, "Copie introuvable.");
       if (response.state === "submitted") {
+        if (
+          submissionInput.expectedRevision !== undefined &&
+          submissionInput.expectedRevision !== Number(response.revision) - 1
+        )
+          fail(409, "La révision confirmée ne correspond pas à votre demande.");
         await client.query("COMMIT");
         return send({
           ...mapResponse(response),
+          launchId: launch.id,
           submittedAt: response.submitted_at,
         });
       }
@@ -3650,12 +3750,6 @@ async function handle(request: Request): Promise<Response> {
       const liveSession = lockedLaunch.rows[0].reveals.liveSession;
       if (liveSession && liveSession.phase !== "answering")
         fail(409, "Le professeur n’a pas encore ouvert les réponses.");
-      const submissionInput = request.body ? await body(request) : {};
-      if (
-        participant.teachingSessionId &&
-        submissionInput.launchId !== launch.id
-      )
-        fail(409, "Le cas actif a changé. Actualisez avant de transmettre.");
       if (
         submissionInput.expectedRevision !== undefined &&
         (!Number.isInteger(submissionInput.expectedRevision) ||
@@ -3757,6 +3851,7 @@ async function handle(request: Request): Promise<Response> {
       await client.query("COMMIT");
       return send({
         ...mapResponse(updated.rows[0]),
+        launchId: launch.id,
         submittedAt: new Date(updated.rows[0].submitted_at).toISOString(),
       });
     } catch (error) {
@@ -4308,6 +4403,14 @@ async function handle(request: Request): Promise<Response> {
       discussion: await studentDiscussion(launch),
       gradeDistribution: await launchGradeDistribution(launch),
     });
+  }
+
+  if (path === "/api/participant/reveal-ticket" && method === "GET") {
+    const { participant, launch } = await participantContext(request);
+    if (launch.id !== url.searchParams.get("launch") || participant.role !== "students" ||
+        launch.case_snapshot.studentWorkflow?.deliveryMode !== "synchronous")
+      fail(403, "Ce signal appartient à une autre activité.");
+    return send({ ticket: revealTicket(launch.id) });
   }
 
   if (path === "/api/participant/results" && method === "GET") {

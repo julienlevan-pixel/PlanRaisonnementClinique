@@ -1,0 +1,20 @@
+{
+  "transport": "Supabase Realtime v2.78.5 on loopback",
+  "students": 300,
+  "subscriptions": 300,
+  "idleWindowMs": 6000,
+  "idleResultsReads": 0,
+  "comparisonUniqueSignals": 1,
+  "comparisonDeliveries": 300,
+  "committedToAuthorizedResultsMs": {
+    "p50": 1835,
+    "p95": 2036,
+    "p99": 2049
+  },
+  "droppedSignalFallbackMs": {
+    "p50": 14911,
+    "p95": 28510,
+    "p99": 29612
+  },
+  "errors": 0
+}

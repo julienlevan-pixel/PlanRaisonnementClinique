@@ -26,6 +26,7 @@ import {
   GradeDistribution,
   type GradeDistributionData,
 } from "./GradeDistribution";
+import { TeachingPolling, SetRevealConnected } from "./TeachingPolling";
 import "./teaching-sessions.css";
 
 type CaseOption = {
@@ -1106,16 +1107,50 @@ export function TeachingParticipantBoundary({
         };
         report?: Report;
       }>("/api/participant/teaching-session"),
-    refetchInterval: (q) =>
-      q.state.data?.session &&
-      (q.state.data.session.status === "open" ||
-        q.state.data.session.groupFinished === false)
+    refetchInterval: (q) => {
+      const session = q.state.data?.session;
+      return session?.deliveryMode === "asynchronous" &&
+        (session.status === "open" || session.groupFinished === false)
         ? 5000
-        : false,
+        : false;
+    },
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,
     retry: false,
   });
+  const session = query.data?.session;
+  const guided =
+    session?.status === "open" && session.deliveryMode !== "asynchronous";
+  const [revealConnected, setRevealConnected] = useState(false);
+  const pulse = useQuery({
+    queryKey: ["teaching-pulse", session?.id],
+    queryFn: () =>
+      api<{ launchId: string; status: string; signature: string }>(
+        "/api/participant/pulse",
+      ),
+    enabled: guided,
+    refetchInterval: guided ? (revealConnected ? 30000 : 5000) : false,
+    refetchIntervalInBackground: false,
+  });
+  const needsContext =
+    pulse.data &&
+    (pulse.data.launchId !== session?.currentLaunchId ||
+      pulse.data.status !== session?.status);
+  const { refetch: refreshSession } = query;
+  useEffect(() => {
+    if (guided && (needsContext || pulse.isError)) void refreshSession();
+  }, [
+    guided,
+    needsContext,
+    pulse.dataUpdatedAt,
+    pulse.isError,
+    pulse.errorUpdatedAt,
+    refreshSession,
+  ]);
+  useEffect(() => {
+    if (guided && pulse.data && !needsContext)
+      void cache.invalidateQueries({ queryKey: ["/api/participant/state"] });
+  }, [cache, guided, needsContext, pulse.data]);
   const advance = useMutation({
     mutationFn: () =>
       api("/api/participant/teaching-session/next", "POST", {
@@ -1189,7 +1224,13 @@ export function TeachingParticipantBoundary({
               automatiquement. Reprenez avec le même navigateur.
             </p>
           )}
-          {children}
+          <SetRevealConnected.Provider value={setRevealConnected}>
+          <TeachingPolling.Provider
+            value={guided && !!pulse.data && !pulse.isError}
+          >
+            {children}
+          </TeachingPolling.Provider>
+          </SetRevealConnected.Provider>
           {s.deliveryMode === "asynchronous" &&
             s.currentSubmitted &&
             location === "/participant/results" && (

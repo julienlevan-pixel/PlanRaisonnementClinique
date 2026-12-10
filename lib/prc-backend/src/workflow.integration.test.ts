@@ -66,7 +66,7 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     await save(participant, answer(item));
     await participant.call('/participant/submit', 'POST', {});
     const ownResult = await participant.call('/participant/results');
-    assert.equal(ownResult.expertPanel.totalSubmissions, 1);
+    assert.equal(ownResult.expertPanel, undefined);
     assert.equal((await owner.session.call(`/launches/${live.id}`)).submissionCount, 1);
     // The clock is advisory: expiration neither submits drafts nor closes collection.
     await pool.query("UPDATE prc_private.launches SET reveals=jsonb_set(reveals,'{liveSession,endsAt}',to_jsonb($1::text)) WHERE id=$2", [new Date(Date.now() - 1000).toISOString(), live.id]);
@@ -276,7 +276,29 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     assert.equal(resumed.response.state, "submitted");
   });
 
-  await t.test("expert points survive revision changes and submitted experts see live anonymous totals only", async () => {
+  await t.test("duplicate acknowledgements and a racing closure reconcile to the frozen snapshot", async () => {
+    const item = await owner.session.call("/prcs", "POST", completeCase(), 201);
+    const launch = await owner.session.call(`/prcs/${item.id}/launches`, "POST", { role: "panel" }, 201);
+    const pair = [new Session(), new Session()];
+    for (const [index, participant] of pair.entries()) {
+      await participant.call(`/launches/${launch.id}/join`, "POST", {code: launch.code, pseudonym: "Fictif " + index});
+      await save(participant, answer(item));
+    }
+    const input = { launchId:launch.id, expectedRevision:1 };
+    const [first, duplicate] = await Promise.all(pair.map(() => pair[0].call("/participant/submit","POST",input)));
+    assert.deepEqual(first,duplicate);
+    const [raced] = await Promise.all([
+      pair[1].call("/participant/submit","POST",input,[200,409]),
+      owner.session.call(`/launches/${launch.id}/close`,"POST",{}),
+    ]);
+    const expected = raced.state === "submitted" ? 2 : 1;
+    const snapshot = (await pool.query("SELECT aggregate_snapshot FROM prc_private.launches WHERE id=$1",[launch.id])).rows[0].aggregate_snapshot;
+    assert.equal(snapshot.totalSubmissions,expected);
+    const terminal = await Promise.all(pair.map(participant => participant.call("/participant/response")));
+    assert.equal(terminal.filter(copy => copy.response.state === "submitted").length,expected);
+  });
+
+  await t.test("expert points survive revision changes and experts see anonymous totals only after closure", async () => {
     const launch = await owner.session.call(`/prcs/${prc.id}/launches`, "POST", { role: "panel" }, 201);
     const first = new Session(), second = new Session();
     await first.call(`/launches/${launch.id}/join`, "POST", { pseudonym: "Private expert A", code: launch.code });
@@ -302,13 +324,15 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     assert.equal((await second.call("/participant/results")).expertPanel, undefined);
     await first.call("/participant/submit", "POST", { expectedRevision: saved.revision });
     const one = await first.call("/participant/results");
-    assert.equal(one.expertPanel.totalSubmissions, 1);
+    assert.equal(one.expertPanel, undefined);
     assert.deepEqual(one.panel, {});
     assert.equal(one.score, null);
     const other = { ...weighted, mainChoices: weighted.mainChoices.map((choice: any, i: number) => ({ ...choice, sign: i === 0 ? "-" : "+", points: 2 })) };
     await save(second, other);
     assert.equal((await second.call("/participant/results")).expertPanel, undefined);
     await second.call("/participant/submit", "POST", {});
+    assert.equal((await first.call("/participant/results")).expertPanel, undefined);
+    await owner.session.call(`/launches/${launch.id}/close`, "POST", {});
     const two = await first.call("/participant/results");
     assert.equal(two.expertPanel.totalSubmissions, 2);
     assert.equal(JSON.stringify(two.expertPanel).includes("Private expert"), false);
@@ -320,7 +344,6 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     assert.equal(observation.positivePoints, 3);
     assert.equal(observation.negativePoints, 2);
     assert.equal(distribution.ceiling, 19);
-    await owner.session.call(`/launches/${launch.id}/close`, "POST", {});
     const closed = await first.call("/participant/results");
     assert.equal(closed.expertPanel.totalSubmissions, 2);
     assert.deepEqual(closed.expertPanel.distributions, two.expertPanel.distributions);
@@ -1225,12 +1248,25 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     await host.session.call(`/launches/${second.id}/session`,'POST',{action:'open'});
     await learner.call('/participant/response','PUT',{...answer(a),revision:0,launchId:first.id},409);
     await learner.call('/participant/submit','POST',{launchId:first.id},409);
+    const historicReceipt = await learner.call('/participant/submit','POST',{launchId:first.id,expectedRevision:1});
+    assert.equal(historicReceipt.launchId,first.id);
+    assert.equal(historicReceipt.revision,2);
+    await partial.call('/participant/submit','POST',{launchId:first.id,expectedRevision:1},409);
+    await learner.call('/participant/submit','POST',{launchId:first.id,expectedRevision:0},409);
+    const pulse = await learner.call('/participant/pulse');
+    assert.deepEqual(Object.keys(pulse).sort(),['launchId','signature','status']);
+    assert.equal(pulse.launchId,second.id);
+    await anonymous.call('/participant/pulse','GET',undefined,401);
     await submitCase(learner,b,second.id); await submitCase(partial,b,second.id);
     await host.session.call(`/launches/${second.id}/close`,'POST',{});
     await host.session.call(`/launches/${second.id}/publish`,'POST',{});
     await host.session.call(`/teaching-sessions/${created.id}/next`,'POST',{expectedPosition:1});
     await host.session.call(`/teaching-sessions/${created.id}/next`,'POST',{expectedPosition:1},409);
-    const full=await learner.call('/participant/teaching-session');
+    const [full,incomplete,projection]=await Promise.all([
+      learner.call('/participant/teaching-session'),
+      partial.call('/participant/teaching-session'),
+      host.session.call(`/teaching-sessions/${created.id}/projection`),
+    ]);
     assert.equal(full.session.status,'finished'); assert.equal(full.report.own.score,30.3); assert.equal(full.report.maximum,30.3);
     assert.equal(full.report.distribution.gradedCount,1);assert.equal(full.report.distribution.excludedCount,1);
     assert.equal(full.report.members,undefined); assert.equal(JSON.stringify(full).includes(members[1].id),false);
@@ -1238,10 +1274,8 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     assert.equal(historical.case.launchId,first.id);assert.equal(historical.score,15.1);
     assert.equal((await learner.call('/participant/teaching-session')).session.position,1);
 
-    const incomplete=await partial.call('/participant/teaching-session');
     assert.equal(incomplete.report.own.score,null);assert.equal(incomplete.report.own.subtotal,15.2);assert.equal(incomplete.report.own.gradedMaximum,15.2);
     assert.equal(incomplete.report.own.cases[0].score,null);
-    const projection=await host.session.call(`/teaching-sessions/${created.id}/projection`);
     assert.equal(projection.report.members,undefined); assert.equal(projection.report.own,null);
     assert.equal(JSON.stringify(projection).includes('Même pseudonyme'),false);
     await new Session().call(`/teaching-sessions/${created.id}/join`,'POST',{pseudonym:'Trop tard',code:created.code,joinKey:randomUUID()},409);
@@ -1280,7 +1314,7 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
       const data=answer(items[i]);data.mainChoices=data.mainChoices.map((c:any)=>({...c,points:3}));data.alternativeChoices=data.alternativeChoices.map((c:any)=>({...c,points:2}));
       await expert.call('/participant/response','PUT',{...data,revision:0,launchId:launch.id});
       await expert.call('/participant/submit','POST',{launchId:launch.id});
-      assert.equal((await expert.call('/participant/results')).expertPanel.totalSubmissions,1);
+      assert.equal((await expert.call('/participant/results')).expertPanel,undefined);
       await delegate.session.call(`/launches/${launch.id}/close`,'POST',{});
       await delegate.session.call(`/teaching-sessions/${created.id}/next`,'POST',{expectedPosition:i});
     }

@@ -1,10 +1,13 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useRef,
   useState,
   type FormEvent,
 } from "react";
+import { useRevealSignal } from "./useRevealSignal";
+import { TeachingPolling, SetRevealConnected } from "./TeachingPolling";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -134,6 +137,7 @@ type Aggregate = {
   reference?: { explanation?: string; scoring?: Record<string, any> } | null;
 };
 type ParticipantResult = {
+  revealSignal?: boolean;
   gradeDistribution?: GradeDistributionData;
   guidedReview?: boolean;
   deliveryMode?: "synchronous" | "asynchronous";
@@ -420,13 +424,15 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
     refetchOnWindowFocus: false,
     refetchOnReconnect: true,
   });
+  const sharedPolling = useContext(TeachingPolling);
   const stateQuery = useQuery({
     queryKey: ["/api/participant/state"],
     queryFn: () => api<ActivityState>("/api/participant/state"),
     enabled: !!responseQuery.data && online && visible,
     refetchInterval: (query) => {
       const state = query.state.data;
-      return online &&
+      return (!sharedPolling || query.state.status === "error") &&
+        online &&
         visible &&
         !state?.published &&
         !(
@@ -848,7 +854,7 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
     }
     setSubmitting(true);
     try {
-      const result = await api<SavedResponse>(
+      const result = await api<SavedResponse & { launchId?: string }>(
         "/api/participant/submit",
         "POST",
         {
@@ -856,7 +862,15 @@ export function Participant({ actions: _actions }: { actions: AppActions }) {
           launchId: review.launchId,
         },
       );
-      setSubmitted(result.state === "submitted");
+      if (
+        result.state !== "submitted" ||
+        result.revision !== review.revision + 1 ||
+        (result.launchId !== undefined && result.launchId !== review.launchId)
+      )
+        throw new Error(
+          "Accusé incohérent. Rechargez la copie pour vérifier sa transmission.",
+        );
+      setSubmitted(true);
       setDirty(false);
       setLocation("/participant/results");
     } catch (error) {
@@ -1583,35 +1597,41 @@ export function ParticipantResults({
     retry: false,
     refetchOnWindowFocus: true,
     refetchOnReconnect: true,
-    refetchInterval: (query) =>
-      !reviewing &&
-      online &&
-      visible &&
-      query.state.data?.role === "panel" &&
-      query.state.data.response.state === "submitted" &&
-      query.state.data.status === "open"
-        ? 15000
-        : false,
-    refetchIntervalInBackground: false,
   });
+  const activeLaunch = !reviewing && visible && online && results.data?.role === "students" &&
+    results.data.revealSignal && results.data.guidedReview && results.data.deliveryMode === "synchronous" &&
+    results.data.status !== "published" ? results.data.case.launchId : undefined;
+  const { refetch: refreshResults } = results;
+  const reconcile = useCallback(async () => {
+    const current = await refreshResults({cancelRefetch:true});
+    if (activeLaunch && current.data && current.data.case.launchId !== activeLaunch)
+      window.location.replace("/participant");
+  }, [activeLaunch, refreshResults]);
+  const connected = useRevealSignal(activeLaunch,reconcile);
+  const reportConnection = useContext(SetRevealConnected);
+  useEffect(() => {
+    reportConnection(connected);
+    return () => reportConnection(false);
+  }, [connected,reportConnection]);
   const waiting =
     results.data?.role === "panel"
       ? !results.data.panel.referenceVisible
       : results.data?.status !== "published";
+  const sharedPolling = useContext(TeachingPolling);
   const state = useQuery({
     queryKey: ["/api/participant/state"],
     queryFn: () => api<ActivityState>("/api/participant/state"),
     enabled:
-      !reviewing &&
+      !reviewing && !connected &&
       !!results.data &&
-      (results.data.role !== "panel" ||
-        results.data.response.state !== "submitted" ||
-        results.data.status !== "open") &&
       online &&
       visible &&
       waiting,
-    refetchInterval:
-      online && visible && waiting
+    refetchInterval: (query) =>
+      (!sharedPolling || query.state.status === "error") &&
+      online &&
+      visible &&
+      waiting
         ? results.data?.guidedReview
           ? 5000
           : 15000
@@ -1620,7 +1640,7 @@ export function ParticipantResults({
     refetchOnWindowFocus: false,
   });
   const signature =
-    !reviewing && state.data
+    !reviewing && !connected && state.data
       ? JSON.stringify([
           state.data.status,
           state.data.reveals,
@@ -1814,7 +1834,7 @@ export function ParticipantResults({
             ownScore={submitted ? data.score : null}
           />
         )}
-        {role === "panel" && submitted && data.expertPanel && (
+        {role === "panel" && submitted && data.status !== "open" && data.expertPanel && (
           <ExpertComparison data={data} panel={data.expertPanel} />
         )}
         {!data.guidedReview && (

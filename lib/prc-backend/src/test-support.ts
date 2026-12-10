@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
 import { randomBytes, randomUUID } from "node:crypto";
 
 export function useDisposableDatabase() {
@@ -16,16 +18,52 @@ export function useDisposableDatabase() {
   process.env.NODE_ENV = "production";
 }
 
-export async function testServices() {
+async function loopbackTransport(handler: (request: Request) => Promise<Response>, browserOrigin?: string) {
+  const server = createServer(async (input, output) => {
+    try {
+      const chunks: Buffer[] = [];
+      for await (const chunk of input) chunks.push(chunk);
+      const result = await handler(new Request((browserOrigin && input.headers.origin === browserOrigin ? browserOrigin : "https://prc.test") + input.url, {
+        method: input.method, headers: input.headers as Record<string,string>,
+        ...(chunks.length ? {body:Buffer.concat(chunks)} : {}),
+      }));
+      output.writeHead(result.status, Object.fromEntries(result.headers));
+      output.end(Buffer.from(await result.arrayBuffer()));
+    } catch {
+      output.writeHead(500, {"content-type":"application/json"});
+      output.end('{"error":"Local HTTP fixture failed"}');
+    }
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("Loopback port unavailable");
+  const origin = "http://127.0.0.1:" + address.port;
+  return {
+    origin,
+    dispatch: async (request: Request) => {
+      const { pathname, search } = new URL(request.url);
+      const path = pathname + search;
+      return fetch(origin + path, {method:request.method, headers:request.headers,
+        body:request.body ? await request.arrayBuffer() : undefined, redirect:"error"});
+    },
+    close: () => new Promise<void>(resolve => server.close(() => resolve())),
+  };
+}
+
+export async function testServices(useLoopback = false, browserOrigin?: string) {
+  if (browserOrigin && !/^http:\/\/127\.0\.0\.1:\d+$/.test(browserOrigin)) throw Error("Local browser origin required");
   useDisposableDatabase();
   const { pool } = await import("@workspace/db");
   const { handleApiRequest } = await import("./handler.js");
   const { passwordHash } = await import("./security.js");
+  const transport = useLoopback ? await loopbackTransport(handleApiRequest,browserOrigin) : undefined;
+  const dispatch = transport?.dispatch ?? handleApiRequest;
   class Session {
     cookie = "";
     csrfToken = "";
     async call(path: string, method = "GET", data?: unknown, expected: number | number[] = 200): Promise<any> {
-      const response = await handleApiRequest(new Request(`https://prc.test/api${path}`, {
+      const response = await dispatch(new Request(`https://prc.test/api${path}`, {
         method,
         headers: { origin: "https://prc.test", cookie: this.cookie, "content-type": "application/json", "x-csrf-token": this.csrfToken },
         ...(data === undefined ? {} : { body: JSON.stringify(data) }),
@@ -86,5 +124,5 @@ export async function testServices() {
     await teacher.call(`/launches/${panel.id}/reference/validate`, "POST", { explanation: "Explication technique fictive." });
     return panel;
   };
-  return { pool, handleApiRequest, passwordHash, Session, newUser, completeCase, answer, save, createReference };
+  return { pool, transport, handleApiRequest, passwordHash, Session, newUser, completeCase, answer, save, createReference };
 }
