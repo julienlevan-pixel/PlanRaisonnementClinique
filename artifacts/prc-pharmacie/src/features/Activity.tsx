@@ -370,7 +370,9 @@ export function ActivityPage({
   const panel = useQuery({
     queryKey: ["activity-panel", launchId],
     queryFn: () => api<Aggregate>(`/api/launches/${launchId}/panel-results`),
-    enabled: !!l && l.role === "panel" && l.status !== "open",
+    enabled: !!l && l.role === "panel",
+    refetchInterval: visible && l?.status === "open" ? 5000 : false,
+    refetchIntervalInBackground: false,
     retry: false,
   });
   const results = useQuery({
@@ -812,20 +814,30 @@ export function ActivityPage({
           </Btn>
         </section>
       )}
-      {!guided && closed && (
-        <section className="panel-card">
+      {(l.role === "panel" || (!guided && closed)) && (
+        <section
+          className="panel-card"
+          aria-label={
+            l.role === "panel" && !closed
+              ? "Résultats provisoires du panel"
+              : undefined
+          }
+        >
           <h2>
             {l.role === "panel"
-              ? "Distributions du panel"
+              ? closed
+                ? "Distributions du panel"
+                : "Résultats provisoires du panel"
               : "Comparer la classe et le panel"}
           </h2>
-          {!closed ? (
-            <p className="stage-wait">
-              Les résultats collectifs restent masqués pendant la collecte.
-              Seuls les effectifs de participation sont actualisés.
+          {l.role === "panel" && !closed && (
+            <p>
+              Actualisés pendant la collecte à partir des contributions
+              transmises.
             </p>
-          ) : (panel.isPending && l.role === "panel") ||
-            (results.isPending && l.role === "students") ? (
+          )}
+          {(panel.isPending && l.role === "panel") ||
+          (results.isPending && l.role === "students") ? (
             <Loading />
           ) : (panel.isError && l.role === "panel") ||
             (results.isError && l.role === "students") ? (
