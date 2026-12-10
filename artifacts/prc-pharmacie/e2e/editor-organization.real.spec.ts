@@ -96,17 +96,33 @@ test("editor and organization real PostgreSQL regression", async ({
     });
     expect(panel.status).toBe(201);
     await page.goto("/activity/" + panel.data.id);
-    await expect(page.getByRole("region", {name:"Accès au panel",exact:true})).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Accès au panel", exact: true }),
+    ).toBeVisible();
     await expect(page.locator(".access-card")).toHaveCount(0);
-    await expect(page.getByRole("region", {name:"Tester l’accès participant",exact:true})).toHaveCount(0);
+    await expect(
+      page.getByRole("region", {
+        name: "Tester l’accès participant",
+        exact: true,
+      }),
+    ).toHaveCount(0);
     await expect(page.locator(".professor-journey")).toHaveCount(0);
-    await expect(page.getByRole("button", {name:"Copier le lien",exact:true})).toBeVisible();
-    await page.getByText("Invitation individuelle",{exact:true}).click();
-    await page.getByLabel("Nom de l’invitation",{exact:true}).fill("Expert fictif invité");
-    await page.getByRole("button",{name:"Créer une invitation",exact:true}).click();
+    await expect(
+      page.getByRole("button", { name: "Copier le lien", exact: true }),
+    ).toBeVisible();
+    await page.getByText("Invitation individuelle", { exact: true }).click();
+    await page
+      .getByLabel("Nom de l’invitation", { exact: true })
+      .fill("Expert fictif invité");
+    await page
+      .getByRole("button", { name: "Créer une invitation", exact: true })
+      .click();
     await expect(page.locator(".invitation-banner a")).toBeVisible();
     await expect(page.locator(".invitation-banner svg title")).toHaveCount(0);
-    await page.screenshot({path:testInfo.outputPath("panel-simplifie.png"),fullPage:true});
+    await page.screenshot({
+      path: testInfo.outputPath("panel-simplifie.png"),
+      fullPage: true,
+    });
 
     let r = await student.request.post(
       "/api/launches/" + panel.data.id + "/join",
@@ -121,8 +137,38 @@ test("editor and organization real PostgreSQL regression", async ({
     );
     expect(r.ok()).toBeTruthy();
     await student.goto("/participant");
-    await expect(student.getByText(/commencez par les données en faveur/).first()).toBeVisible();
-    await expect(student.getByText(/réduisent la probabilité/).first()).toBeVisible();
+    await expect(
+      student.getByText(/commencez par les données en faveur/).first(),
+    ).toBeVisible();
+    await expect(
+      student.getByText(/réduisent la probabilité/).first(),
+    ).toBeVisible();
+    await expect(
+      student.getByRole("region", {
+        name: "Votre progression dans le cas",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+    await expect(
+      student.getByRole("button", { name: "Revoir le cas", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      student.getByText(/commencez par les données en faveur/),
+    ).toHaveCount(1);
+    await expect(student.locator(".scenario-card .instructions")).toHaveCount(
+      0,
+    );
+    await expect(
+      student
+        .locator(".scenario-card")
+        .locator("..")
+        .locator("section")
+        .first(),
+    ).toHaveClass("scenario-card");
+    await student.screenshot({
+      path: testInfo.outputPath("expert-situation-clinique.png"),
+      fullPage: true,
+    });
     const answer = {
       revision: 0,
       mainDiagnosticId: doc.data.diagnostics[0].id,
@@ -207,9 +253,15 @@ test("editor and organization real PostgreSQL regression", async ({
     await page
       .getByRole("button", { name: "Présenter le cas", exact: true })
       .click();
-    await page.getByRole("button", {name:"Ouvrir les réponses",exact:true}).click();
-    await expect(learner.getByText(/commencez par les données en faveur/).first()).toBeVisible({timeout:12000});
-    await expect(learner.getByText(/orientent vers un autre diagnostic/).first()).toBeVisible();
+    await page
+      .getByRole("button", { name: "Ouvrir les réponses", exact: true })
+      .click();
+    await expect(
+      learner.getByText(/commencez par les données en faveur/).first(),
+    ).toBeVisible({ timeout: 12000 });
+    await expect(
+      learner.getByText(/orientent vers un autre diagnostic/).first(),
+    ).toBeVisible();
     page.once("dialog", (d) => d.accept());
     await page
       .getByRole("button", { name: "Supprimer la séance", exact: true })
