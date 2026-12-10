@@ -184,11 +184,6 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
           </Btn>
         }
       />
-      <p>
-        Une séance, un code, plusieurs cas. Les participants s’identifient une
-        seule fois. Guidez le groupe en synchrone ou autorisez un parcours
-        autonome en asynchrone.
-      </p>
       <label className="session-archive-filter">
         <input
           type="checkbox"
@@ -255,28 +250,33 @@ export function TeachingSessions({ actions }: { actions: AppActions }) {
                 </select>
               </label>
               {role === "students" && (
-                <label className="field">
-                  <span>Déroulement de la séance</span>
-                  <select
-                    value={deliveryMode}
-                    onChange={(e) =>
-                      setDeliveryMode(e.target.value as typeof deliveryMode)
-                    }
-                    disabled={create.isPending}
-                  >
-                    <option value="synchronous">
-                      Synchrone · je guide le groupe
-                    </option>
-                    <option value="asynchronous">
-                      Asynchrone · chacun avance à son rythme
-                    </option>
-                  </select>
-                  <small>
-                    En asynchrone : réponse, corrigé personnel, cas suivant et
-                    bilan, sans attendre le groupe. Ce choix est réservé au
-                    professeur.
-                  </small>
-                </label>
+                <>
+                  <p>
+                    {deliveryMode === "synchronous"
+                      ? "Séance synchrone"
+                      : "Parcours autonome"}
+                  </p>
+                  <details>
+                    <summary>Options avancées</summary>
+                    <label className="field">
+                      <span>Déroulement de la séance</span>
+                      <select
+                        value={deliveryMode}
+                        onChange={(e) =>
+                          setDeliveryMode(e.target.value as typeof deliveryMode)
+                        }
+                        disabled={create.isPending}
+                      >
+                        <option value="synchronous">
+                          Synchrone · je guide le groupe
+                        </option>
+                        <option value="asynchronous">
+                          Asynchrone · chacun avance à son rythme
+                        </option>
+                      </select>
+                    </label>
+                  </details>
+                </>
               )}
               <p>
                 Choisissez jusqu’à 20 PRC. Pour les étudiants, chaque cas doit
@@ -809,9 +809,6 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
               </a>
             }
           />
-          <p className="session-shared-code">
-            Code unique pour tous les cas : <strong>{s.code}</strong>
-          </p>
           {s.role === "students" && s.status === "open" && (
             <section className="panel-card">
               <h2>
@@ -825,7 +822,8 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
                   : "Vous présentez les cas et guidez les étapes pour tout le groupe."}
               </p>
               {s.report.memberCount === 0 && (
-                <>
+                <details>
+                  <summary>Options avancées</summary>
                   <Btn
                     kind="outline"
                     disabled={mode.isPending}
@@ -846,40 +844,46 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
                     début de la présentation. Les cas et les barèmes restent
                     identiques.
                   </p>
-                </>
+                </details>
               )}
               {mode.isError && <p role="alert">{getError(mode.error)}</p>}
             </section>
           )}
-          {s.role === "students" && s.deliveryMode !== "asynchronous" && (
-            <section className="panel-card">
-              <h2>Proposer cette préparation en asynchrone</h2>
-              <p>
-                Ouvrez un nouveau parcours avec les mêmes cas, leur ordre et
-                leurs barèmes enregistrés. Un nouveau code permettra aux
-                étudiants de répondre à leur rythme. Les réponses de cette
-                séance seront conservées séparément ; les PRC ne sont pas
-                dupliqués.
-              </p>
-              <Btn
-                kind="outline"
-                disabled={reuse.isPending}
-                onClick={() => reuse.mutate()}
-              >
-                {reuse.isPending ? "Préparation…" : "Réutiliser en asynchrone"}
-              </Btn>
-              {reuse.isError && <p role="alert">{getError(reuse.error)}</p>}
-            </section>
-          )}
+          {s.role === "students" &&
+            s.deliveryMode !== "asynchronous" &&
+            (s.status === "finished" || current?.status !== "open") && (
+              <section className="panel-card">
+                <h2>Proposer cette préparation en asynchrone</h2>
+                <p>
+                  Ouvrez un nouveau parcours avec les mêmes cas, leur ordre et
+                  leurs barèmes enregistrés. Un nouveau code permettra aux
+                  étudiants de répondre à leur rythme. Les réponses de cette
+                  séance seront conservées séparément ; les PRC ne sont pas
+                  dupliqués.
+                </p>
+                <Btn
+                  kind="outline"
+                  disabled={reuse.isPending}
+                  onClick={() => reuse.mutate()}
+                >
+                  {reuse.isPending
+                    ? "Préparation…"
+                    : "Réutiliser en asynchrone"}
+                </Btn>
+                {reuse.isError && <p role="alert">{getError(reuse.error)}</p>}
+              </section>
+            )}
           <SessionCaseProgress session={s} />
-          {s.role === "students" && s.deliveryMode !== "asynchronous" && (
-            <AttendanceManager
-              key={s.id}
-              kind="teaching-sessions"
-              id={s.id}
-              name={s.name}
-            />
-          )}
+          {s.role === "students" &&
+            s.deliveryMode !== "asynchronous" &&
+            (s.status === "finished" || current?.status !== "open") && (
+              <AttendanceManager
+                key={s.id}
+                kind="teaching-sessions"
+                id={s.id}
+                name={s.name}
+              />
+            )}
           {current && (
             <TestParticipantAccess
               key={current.id}
@@ -932,18 +936,21 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
                 aria-label="Suivi des participants"
               >
                 <h2>Progression des étudiants</h2>
-                <QRCodeSVG
-                  value={new URL(
-                    `/join/${encodeURIComponent(s.code)}`,
-                    window.location.origin,
-                  ).toString()}
-                  size={160}
-                  title="Rejoindre la séance asynchrone"
-                />
-                <p>
-                  <strong>Code : {s.code}</strong>
-                </p>
-                <ShortJoinAddress />
+                <details>
+                  <summary>Afficher le code d’accès</summary>
+                  <QRCodeSVG
+                    value={new URL(
+                      `/join/${encodeURIComponent(s.code)}`,
+                      window.location.origin,
+                    ).toString()}
+                    size={160}
+                    title="Rejoindre la séance asynchrone"
+                  />
+                  <p>
+                    <strong>Code : {s.code}</strong>
+                  </p>
+                  <ShortJoinAddress />
+                </details>
                 <p>
                   {s.report.memberCount} participant(s). Les corrigés
                   individuels sont disponibles après chaque soumission. La
@@ -1017,13 +1024,14 @@ export function TeachingSessionPage({ actions }: { actions: AppActions }) {
               )}
             </>
           )}
-          {s.role === "students" && (
-            <StudentChoiceAnalysis
-              key={`choices-${s.id}`}
-              cases={s.cases}
-              currentCaseId={current?.id}
-            />
-          )}
+          {s.role === "students" &&
+            (s.status === "finished" || current?.status !== "open") && (
+              <StudentChoiceAnalysis
+                key={`choices-${s.id}`}
+                cases={s.cases}
+                currentCaseId={current?.id}
+              />
+            )}
         </>
       )}
     </AuthenticatedPage>
@@ -1056,7 +1064,6 @@ export function TeachingProjection() {
             : s.deliveryMode === "asynchronous"
               ? "Parcours asynchrone"
               : `Cas ${s.currentPosition + 1} sur ${s.cases.length}`}{" "}
-          · Code <strong>{s.code}</strong>
         </p>
       </header>
       {s.status === "finished" || s.deliveryMode === "asynchronous" ? (
@@ -1225,11 +1232,11 @@ export function TeachingParticipantBoundary({
             </p>
           )}
           <SetRevealConnected.Provider value={setRevealConnected}>
-          <TeachingPolling.Provider
-            value={guided && !!pulse.data && !pulse.isError}
-          >
-            {children}
-          </TeachingPolling.Provider>
+            <TeachingPolling.Provider
+              value={guided && !!pulse.data && !pulse.isError}
+            >
+              {children}
+            </TeachingPolling.Provider>
           </SetRevealConnected.Provider>
           {s.deliveryMode === "asynchronous" &&
             s.currentSubmitted &&

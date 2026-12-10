@@ -52,6 +52,7 @@ export interface CasePreviewData {
 }
 
 export interface PrcDetail extends PrcSummary, CasePreviewData {
+  extendedRequirements?: boolean;
   version: number;
   launches?: Array<{
     id: string;

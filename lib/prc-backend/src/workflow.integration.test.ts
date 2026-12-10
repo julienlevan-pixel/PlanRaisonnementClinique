@@ -26,6 +26,24 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
   let studentJoinKey: string;
   let studentParticipantId: string;
 
+  await t.test("new case thresholds, incomplete drafts and legacy codes", async () => {
+    const host = await newUser();
+    const input = completeCase();
+    const draft = await host.session.call('/prcs','POST',{...input, diagnostics:['A',' a ', 'B','C'],observations:input.observations.slice(0,19)},201);
+    assert.equal(draft.status,'draft');
+    await host.session.call(`/prcs/${draft.id}/launches`,'POST',{role:'panel'},409);
+    const complete = await host.session.call(`/prcs/${draft.id}`,'PUT',{...input,version:draft.version},200);
+    assert.equal(complete.status,'ready');
+    const launch = await host.session.call(`/prcs/${draft.id}/launches`,'POST',{role:'panel'},201);
+    assert.match(launch.code,/^[A-Z2-9]{6}$/);
+    await anonymous.call(`/join/${launch.code.toLowerCase()}`);
+    await pool.query("UPDATE prc_private.prcs SET extended_requirements=false WHERE id=$1",[draft.id]);
+    await host.session.call(`/prcs/${draft.id}`,'PUT',{...input,diagnostics:['A','B'],observations:input.observations.slice(0,5),version:complete.version});
+    const legacy = await host.session.call(`/prcs/${draft.id}/launches`,'POST',{role:'panel'},201);
+    await pool.query("UPDATE prc_private.launches SET code='LEGACY88' WHERE id=$1",[legacy.id]);
+    await anonymous.call('/join/legacy88');
+  });
+
   await t.test("synchronous lobby, case presentation and server-authorized opening persist across clients and retries", async () => {
     const item = await owner.session.call('/prcs', 'POST', completeCase(), 201);
     const live = await owner.session.call(`/prcs/${item.id}/launches`, 'POST', { role: 'panel', sessionMode: 'synchronous' }, 201);
@@ -1535,7 +1553,7 @@ test("complete private PRC workflow on disposable PostgreSQL", { skip: !process.
     const live=await host.session.call(`/prcs/${item.id}/launches`,'POST',{role:'students',deliveryMode:'asynchronous'},201);
     const path=`/launches/${live.id}/choice-analysis`;
     await anonymous.call(path,'GET',undefined,401);await stranger.session.call(path,'GET',undefined,404);
-    let data=await host.session.call(path);assert.equal(data.submittedCount,0);assert.equal(data.panelTotal,2);assert.equal(data.main.length,3);assert.equal(data.alternative.length,3);
+    let data=await host.session.call(path);assert.equal(data.submittedCount,0);assert.equal(data.panelTotal,2);assert.equal(data.main.length,4);assert.equal(data.alternative.length,4);
     const learners=[new Session(),new Session(),new Session(),new Session()];
     for(let i=0;i<4;i++)await learners[i].call(`/launches/${live.id}/join`,'POST',{pseudonym:`Identité privée choix ${i}`,code:live.code,joinKey:randomUUID()});
     await save(learners[0],answer(item));await learners[0].call('/participant/submit','POST',{});

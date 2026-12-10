@@ -248,13 +248,23 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
     ];
     update("observations", normalizeOrder(observations));
   };
+  const extended = isNew || query.data?.extendedRequirements;
+  const diagnosticCount = new Set(
+    form.diagnostics
+      .map((label) => label.trim().replace(/\s+/g, " ").toLocaleLowerCase("fr"))
+      .filter(Boolean),
+  ).size;
+  const observationCount = form.observations.filter((row) =>
+    row.text.trim(),
+  ).length;
   const missing = [
     !form.name.trim() && "prc-name",
     !form.scenario.trim() && "prc-scenario",
-    new Set(form.diagnostics.map((label) => label.trim()).filter(Boolean))
-      .size < 2 && "prc-diagnostics",
-    form.observations.filter((observation) => observation.text.trim()).length <
-      5 && "prc-observations",
+    (extended
+      ? diagnosticCount
+      : new Set(form.diagnostics.map((label) => label.trim()).filter(Boolean))
+          .size) < (extended ? 4 : 2) && "prc-diagnostics",
+    observationCount < (extended ? 20 : 5) && "prc-observations",
   ].filter((field): field is string => typeof field === "string");
   const focus = (id: string) => {
     const element = document.getElementById(id);
@@ -642,16 +652,22 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               <span className="step-number">02</span>
               <div>
                 <h2>Diagnostics proposés</h2>
-                <p>Au moins deux diagnostics distincts.</p>
+                <p>
+                  {extended
+                    ? "Au moins 4 diagnostics distincts, idéalement 6."
+                    : "Au moins deux diagnostics distincts."}{" "}
+                  · {diagnosticCount} renseignés
+                </p>
               </div>
             </div>
-            <div className="editable-list">
+            <ol className="clinical-input-list">
               {form.diagnostics.map((diagnostic, index) => (
-                <div className="editable-row" key={index}>
-                  <span className="list-number">
-                    {String(index + 1).padStart(2, "0")}
+                <li className="clinical-row-fields" key={index}>
+                  <span className="clinical-row-number" aria-hidden="true">
+                    {index + 1}.
                   </span>
-                  <input
+                  <textarea
+                    rows={1}
                     value={diagnostic}
                     maxLength={240}
                     onChange={(event) =>
@@ -665,27 +681,29 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
                     aria-label={`Diagnostic ${index + 1}`}
                     data-testid={`input-diagnostic-${index}`}
                   />
-                  <button
-                    type="button"
-                    aria-label={`Supprimer le diagnostic ${index + 1}`}
-                    onClick={() => {
-                      remember({
-                        label: "la suppression du diagnostic",
-                        diagnostics: [...form.diagnostics],
-                      });
-                      update(
-                        "diagnostics",
-                        form.diagnostics.filter(
-                          (_, position) => position !== index,
-                        ),
-                      );
-                    }}
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
+                  <div className="obs-order">
+                    <button
+                      type="button"
+                      aria-label={`Supprimer le diagnostic ${index + 1}`}
+                      onClick={() => {
+                        remember({
+                          label: "la suppression du diagnostic",
+                          diagnostics: [...form.diagnostics],
+                        });
+                        update(
+                          "diagnostics",
+                          form.diagnostics.filter(
+                            (_, position) => position !== index,
+                          ),
+                        );
+                      }}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                </li>
               ))}
-            </div>
+            </ol>
             <button
               type="button"
               className="add-row"
@@ -703,7 +721,12 @@ export function PrcEditor({ actions }: { actions: AppActions }) {
               <span className="step-number">03</span>
               <div>
                 <h2>Données cliniques</h2>
-                <p>Au moins cinq données pour lancer le panel.</p>
+                <p>
+                  {extended
+                    ? "Au moins 20 données cliniques, idéalement 25."
+                    : "Au moins cinq données pour lancer le panel."}{" "}
+                  · {observationCount} renseignées
+                </p>
               </div>
             </div>
             <ol className="clinical-input-list">

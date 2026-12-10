@@ -201,7 +201,6 @@ export function SynchronousCockpit({
   comparisonVisible,
   corrected = 0,
   diagnosticCount = 0,
-  code,
   participants,
   submitted,
   children,
@@ -309,10 +308,6 @@ export function SynchronousCockpit({
         ))}
       </ol>
       <div className="cockpit-summary">
-        <div>
-          <span>CODE D’ACCÈS</span>
-          <strong>{code}</strong>
-        </div>
         <div>
           <span>PARTICIPANTS AYANT REJOINT</span>
           <strong>{participants}</strong>

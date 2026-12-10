@@ -79,6 +79,7 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
     await test.step('teacher changes the initial password and creates a real twenty-observation PRC', async () => {
       await login(teacher, teacherName, teacherInitial);
       await changeInitialPassword(teacher, teacherInitial, teacherPassword);
+      await teacher.screenshot({path:testInfo.outputPath('tableau-professeur.png')});
       await teacher.getByRole('link', { name: 'Nouveau PRC', exact: true }).click();
       await teacher.getByLabel('Nom du PRC', { exact: true }).fill('Circuit navigateur — données fictives');
       await expect(teacher).toHaveURL('/prc/new');
@@ -87,6 +88,16 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       await teacher.getByRole('textbox', { name: 'Diagnostic 1', exact: true }).fill('Hypothèse navigateur A');
       await teacher.getByRole('button', { name: 'Ajouter un diagnostic', exact: true }).click();
       await teacher.getByRole('textbox', { name: 'Diagnostic 2', exact: true }).fill('Hypothèse navigateur B');
+      await teacher.getByRole('button', {name:'Ajouter un diagnostic'}).click();
+      await teacher.getByLabel('Diagnostic 3',{exact:true}).fill('Hypothèse navigateur C');
+      await teacher.getByRole('button', {name:'Ajouter un diagnostic'}).click();
+      await teacher.getByLabel('Diagnostic 4',{exact:true}).fill(' HYPOTHÈSE   navigateur C ');
+      await expect(teacher.locator('#prc-diagnostics')).toContainText('3 renseignés');
+      await teacher.getByRole('button',{name:'Enregistrer',exact:true}).click();
+      await expect(teacher).toHaveURL(/\/prc\/[0-9a-f-]+$/);
+      await teacher.reload();
+      await expect(teacher.locator('#prc-diagnostics')).toContainText('3 renseignés');
+      await teacher.getByLabel('Diagnostic 4',{exact:true}).fill('Hypothèse navigateur D');
       const observations = teacher.getByRole('textbox', { name: /^Texte de l’observation / });
       await expect(observations).toHaveCount(20);
       for (let index = 0; index < 20; index++) {
@@ -98,6 +109,18 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       await expect(teacher.getByRole('status').filter({ hasText: 'Enregistré en base' })).toBeVisible();
       await teacher.reload();
       await expect(teacher.getByRole('textbox', { name: 'Texte de l’observation 20', exact: true })).toHaveValue('Observation clinique fictive 20');
+    });
+    await test.step('teacher reopens the saved case, logs out and signs in again', async () => {
+      await teacher.goto(prcPath);
+      await expect(teacher.getByLabel('Nom du PRC', { exact: true })).toHaveValue('Circuit navigateur — données fictives');
+      await teacher.screenshot({path:testInfo.outputPath('cas-professeur.png')});
+      await teacher.getByTestId('button-logout').click();
+      await expect(teacher.getByTestId('button-logout')).toHaveCount(0);
+      await teacher.goto(prcPath);
+      await expect(teacher.getByRole('button', {name:'Se connecter',exact:true})).toBeVisible();
+      await teacher.screenshot({path:testInfo.outputPath('apres-deconnexion.png')});
+      await login(teacher, teacherName, teacherPassword);
+      await teacher.goto(prcPath);
     });
     await test.step('teacher launches the panel and the invited expert submits five signed choices per role', async () => {
       await teacher.getByRole('button', { name: 'Faire répondre le panel', exact: true }).click();
@@ -121,7 +144,7 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       await teacher.reload();
       await confirmClick(teacher, 'Fermer la collecte');
       await expert.reload();
-      await expect(expert.locator('.expert-diagnostic')).toHaveCount(2);
+      await expect(expert.locator('.expert-diagnostic')).toHaveCount(4);
       for (const table of await expert.locator('.expert-comparison-table').all()) await expect(table.locator('tbody tr')).toHaveCount(20);
       await teacher.getByLabel('Minimum de copies expertes définitives', { exact: true }).fill('1');
       await teacher.getByRole('button', { name: 'Générer le corrigé', exact: true }).click();
@@ -144,17 +167,7 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       studentUrl = (await access.getAttribute('href'))!;
       await student.goto(studentUrl);
       await answerAndSubmit(student, 'Étudiant navigateur fictif', teacher);
-      const choices=teacher.locator('.choice-analysis');
-      await choices.locator('summary').first().click();
-      await expect(choices.locator('.choice-histogram')).toHaveCount(4);
-      const clinical=choices.getByRole('region',{name:'3. Données cliniques de l’impression',exact:true});
-      await clinical.getByLabel('Impression clinique',{exact:true}).selectOption({label:'Hypothèse navigateur A'});
-      await expect(clinical.locator('.choice-bars > li')).toHaveCount(20);
-      await expect(clinical.locator('li').first().getByRole('img',{name:'Étudiants : 1 sur 1, 100 %',exact:true})).toBeVisible();
-      await expect(choices).not.toContainText('Étudiant navigateur fictif');
-      const caseId=new URL(teacher.url()).pathname.split('/').pop();
-      expect((await student.request.get(`/api/launches/${caseId}/choice-analysis`)).status()).toBe(401);
-      await choices.locator('summary').first().click();
+      await expect(teacher.locator('.choice-analysis')).toHaveCount(0);
       await expect(student.getByRole('region',{name:'Votre présence à la séance',exact:true})).toContainText('Présence enregistrée');
       await teacher.getByRole('button',{name:'Voir les présences',exact:true}).click();
       const attendance=teacher.getByRole('dialog',{name:'Présences étudiantes',exact:true});
@@ -167,6 +180,17 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
     await test.step('teacher closes, reveals each saved stage, and publishes the private score', async () => {
       await teacher.reload();
       await confirmClick(teacher, 'Terminer le temps de réponse');
+      const choices=teacher.locator('.choice-analysis');
+      await choices.locator('summary').first().click();
+      await expect(choices.locator('.choice-histogram')).toHaveCount(4);
+      const clinical=choices.getByRole('region',{name:'3. Données cliniques de l’impression',exact:true});
+      await clinical.getByLabel('Impression clinique',{exact:true}).selectOption({label:'Hypothèse navigateur A'});
+      await expect(clinical.locator('.choice-bars > li')).toHaveCount(20);
+      await expect(clinical.locator('li').first().getByRole('img',{name:'Étudiants : 1 sur 1, 100 %',exact:true})).toBeVisible();
+      await expect(choices).not.toContainText('Étudiant navigateur fictif');
+      const caseId=new URL(teacher.url()).pathname.split('/').pop();
+      expect((await student.request.get(`/api/launches/${caseId}/choice-analysis`)).status()).toBe(401);
+      await choices.locator('summary').first().click();
       await teacher.getByRole('button', { name: 'Afficher la comparaison des impressions cliniques', exact: true }).click();
       await expect(student.getByRole('region', { name: 'Comparaison des impressions cliniques', exact: true })).toBeVisible({ timeout: 12000 });
       for (const label of ['Hypothèse navigateur A', 'Hypothèse navigateur B']) {
@@ -360,13 +384,24 @@ test('real PostgreSQL workflow: administrator, teacher, expert and student in se
       await learner.getByLabel(/^Votre nom (?:ou pseudonyme|et prénom)$/,{exact:true}).fill('Étudiant de la séance');
       await learner.getByRole('button',{name:'Rejoindre la séance',exact:true}).click();
       await expect(learner).toHaveURL(/\/participant$/);
+      expect((await(await teacher.request.get('/api/teaching-sessions/'+lessonPath.split('/').pop())).json()).code).toMatch(/^[A-Z2-9]{6}$/);
+      await expect(teacher.getByText('Préparer la discussion',{exact:true})).toHaveCount(0);
       const projection=await teacher.context().newPage();
       await projection.goto(`${lessonPath}/projection`);
+      await expect(projection.getByRole('region',{name:'Rejoindre la séance',exact:true})).toBeVisible();
+      await projection.screenshot({path:testInfo.outputPath('salle-attente.png')});
       let total=0;
       for(let position=0;position<2;position++){
         await expect(learner.locator('.teaching-participant-progress')).toContainText(`Cas ${position+1} sur 2`,{timeout:12000});
         await expect(teacher.getByRole('button',{name:'Présenter le cas',exact:true})).toBeVisible();
         await teacher.getByRole('button',{name:'Présenter le cas',exact:true}).click();
+        await expect(teacher.locator('.access-card')).toHaveCount(0);
+        await expect(projection.getByRole('region',{name:'Rejoindre la séance',exact:true})).toHaveCount(0,{timeout:12000});
+        await teacher.getByRole('button',{name:'Afficher le code d’accès',exact:true}).click();
+        await expect(teacher.locator('.access-card')).toBeVisible();
+        await expect(projection.getByRole('region',{name:'Rejoindre la séance',exact:true})).toBeVisible();
+        await teacher.getByRole('button',{name:'Masquer le code d’accès',exact:true}).click();
+        await expect(teacher.locator('.access-card')).toHaveCount(0);
         const openedAt = Date.now();
         await teacher.getByRole('button',{name:'Ouvrir les réponses',exact:true}).click();
         await expect(learner.getByLabel('Impression clinique',{exact:true})).toBeVisible({timeout:12000});

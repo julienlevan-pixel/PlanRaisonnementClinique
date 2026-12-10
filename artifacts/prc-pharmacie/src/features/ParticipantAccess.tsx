@@ -79,7 +79,7 @@ export function AccessCodeForm({
         spellCheck={false}
         maxLength={40}
         required
-        placeholder="Ex. : ABCD2345"
+        placeholder="Ex. : ABC234"
       />
       <small>Les minuscules, espaces et tirets sont acceptés.</small>
       <Btn type="submit">Trouver ma séance</Btn>

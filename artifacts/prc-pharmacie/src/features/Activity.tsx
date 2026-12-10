@@ -384,6 +384,7 @@ export function ActivityPage({
     url: string;
     code: string;
   } | null>(null);
+  const [showAccess, toggleAccess] = useAccessDisplay(launchId);
   const [invitationName, setInvitationName] = useState("");
   const [explanation, setExplanation] = useState("");
   const [minimum, setMinimum] = useState("5");
@@ -706,42 +707,48 @@ export function ActivityPage({
           )}
         </section>
       )}
-      {(l.role === "students" || !closed) && (
-        <section className="access-card">
-          <QRCodeSVG
-            value={accessUrl}
-            size={132}
-            level="M"
-            title={
-              l.role === "panel"
-                ? "Rejoindre le panel d’experts"
-                : "Rejoindre ce groupe étudiant"
-            }
-          />
-          <div>
-            <div className="eyebrow">
-              {l.role === "panel"
-                ? "ACCÈS AU PANEL · SANS COMPTE"
-                : "ACCÈS ÉTUDIANT"}
-            </div>
-            <b>{displayCode}</b>
-            <ShortJoinAddress />
-            <p>
-              <a href={accessUrl}>{accessUrl}</a>
-            </p>
-            <Btn kind="outline" onClick={() => copy(accessUrl)}>
-              <Copy size={15} /> Copier le lien
-            </Btn>
-            {l.role === "panel" && (
-              <p>
-                Partagez ce QR code ou ce lien avec tout le panel. Chaque expert
-                indique son nom, puis répond au cas. Le code peut aussi être
-                saisi sur la page d’accueil.
-              </p>
-            )}
-          </div>
-        </section>
+      {liveSession && liveSession.phase !== "lobby" && (
+        <Btn kind="outline" onClick={toggleAccess}>
+          {showAccess ? "Masquer le code d’accès" : "Afficher le code d’accès"}
+        </Btn>
       )}
+      {(!liveSession || liveSession.phase === "lobby" || showAccess) &&
+        (l.role === "students" || !closed || showAccess) && (
+          <section className="access-card">
+            <QRCodeSVG
+              value={accessUrl}
+              size={liveSession?.phase === "lobby" ? 224 : 132}
+              level="M"
+              title={
+                l.role === "panel"
+                  ? "Rejoindre le panel d’experts"
+                  : "Rejoindre ce groupe étudiant"
+              }
+            />
+            <div>
+              <div className="eyebrow">
+                {l.role === "panel"
+                  ? "ACCÈS AU PANEL · SANS COMPTE"
+                  : "ACCÈS ÉTUDIANT"}
+              </div>
+              <b>{displayCode}</b>
+              <ShortJoinAddress />
+              <p>
+                <a href={accessUrl}>{accessUrl}</a>
+              </p>
+              <Btn kind="outline" onClick={() => copy(accessUrl)}>
+                <Copy size={15} /> Copier le lien
+              </Btn>
+              {l.role === "panel" && (
+                <p>
+                  Partagez ce QR code ou ce lien avec tout le panel. Chaque
+                  expert indique son nom, puis répond au cas. Le code peut aussi
+                  être saisi sur la page d’accueil.
+                </p>
+              )}
+            </div>
+          </section>
+        )}
       {!embedded &&
         l.role === "students" &&
         l.deliveryMode !== "asynchronous" &&
@@ -816,7 +823,7 @@ export function ActivityPage({
           </Btn>
         </section>
       )}
-      {!guided && (
+      {!guided && closed && (
         <section className="panel-card">
           <h2>
             {l.role === "panel"
@@ -851,20 +858,22 @@ export function ActivityPage({
           )}
         </section>
       )}
-      {guided && !closed && (
-        <section className="panel-card">
-          <h2>
-            {asynchronous
-              ? "Corrigé individuel automatique"
-              : "Préparer la discussion"}
-          </h2>
-          <p>
-            {asynchronous
-              ? "Chaque étudiant ayant soumis voit ses deux réponses face aux experts et sa note. Les réponses de ses pairs restent privées."
-              : "Terminez le temps de réponse pour figer les copies. Vous pourrez ensuite afficher la comparaison, puis corriger chaque diagnostic dans l’ordre des choix experts."}
-          </p>
-        </section>
-      )}
+      {guided &&
+        !closed &&
+        (asynchronous || liveSession?.phase === "answering") && (
+          <section className="panel-card">
+            <h2>
+              {asynchronous
+                ? "Corrigé individuel automatique"
+                : "Préparer la discussion"}
+            </h2>
+            <p>
+              {asynchronous
+                ? "Chaque étudiant ayant soumis voit ses deux réponses face aux experts et sa note. Les réponses de ses pairs restent privées."
+                : "Terminez le temps de réponse pour figer les copies. Vous pourrez ensuite afficher la comparaison, puis corriger chaque diagnostic dans l’ordre des choix experts."}
+            </p>
+          </section>
+        )}
       {guided &&
         closed &&
         !asynchronous &&
@@ -1054,13 +1063,13 @@ export function ActivityPage({
             grading={l.grading}
           />
         )}
-      {results.data?.gradeDistribution && (
+      {closed && results.data?.gradeDistribution && (
         <GradeDistribution
           data={results.data.gradeDistribution}
           preview={l.status !== "published"}
         />
       )}
-      {l.role === "students" && !embedded && (
+      {closed && l.role === "students" && !embedded && (
         <StudentChoiceAnalysis
           key={`choices-${launchId}`}
           cases={[{ id: launchId, name }]}
@@ -1189,6 +1198,25 @@ function TeacherCopies({
   );
 }
 
+function useAccessDisplay(id: string) {
+  const key = "prc:show-access:" + id;
+  const [shown, setShown] = useState(() => localStorage.getItem(key) === "1");
+  useEffect(() => {
+    const refresh = () => setShown(localStorage.getItem(key) === "1");
+    refresh();
+    window.addEventListener("storage", refresh);
+    return () => window.removeEventListener("storage", refresh);
+  }, [key]);
+  return [
+    shown,
+    () => {
+      if (shown) localStorage.removeItem(key);
+      else localStorage.setItem(key, "1");
+      setShown(!shown);
+    },
+  ] as const;
+}
+
 export function ProjectionPage({
   activityId,
   sessionCode,
@@ -1203,6 +1231,7 @@ export function ProjectionPage({
     refetchIntervalInBackground: false,
     retry: false,
   });
+  const [showAccess, toggleAccess] = useAccessDisplay(launchId);
   const p = projection.data;
   if (projection.isPending)
     return (
@@ -1228,13 +1257,6 @@ export function ProjectionPage({
           <h1>{p.case?.name || p.launch?.name}</h1>
         </div>
         <div>
-          <span>Code d’activité</span>
-          <b>
-            {sessionCode ||
-              p.launch?.teachingSession?.code ||
-              p.launch?.code ||
-              p.code}
-          </b>
           <Status
             value={p.status || p.launch?.status}
             phase={p.launch?.liveSession?.phase}
@@ -1245,57 +1267,64 @@ export function ProjectionPage({
         Vue collective : aucune identité, copie individuelle ou note personnelle
         n’est affichée.
       </p>
-      <section
-        className={`panel-card ${(p.status || p.launch?.status) === "open" ? "" : "projection-access-compact"}`}
-        aria-label="Rejoindre la séance"
-      >
-        <h2>
-          {(p.status || p.launch?.status) !== "open"
-            ? "Accès et reprise de la séance"
-            : p.launch?.liveSession?.phase === "lobby"
-              ? "Bienvenue dans la séance"
-              : p.launch?.liveSession?.phase === "case"
-                ? "Présentation du cas"
-                : "Réponses en cours"}
-        </h2>
-        <div className="projection-session-access">
-          <QRCodeSVG
-            value={new URL(
-              `/join/${encodeURIComponent(sessionCode || p.launch?.teachingSession?.code || p.launch?.code || p.code)}`,
-              window.location.origin,
-            ).toString()}
-            size={(p.status || p.launch?.status) === "open" ? 220 : 96}
-            title="Rejoindre la séance"
-          />
-          <div>
-            <span>
-              Scannez le QR code ou saisissez le code sur la page d’accueil
-            </span>
-            <ShortJoinAddress />
-            <p>
-              <strong>
-                {sessionCode ||
-                  p.launch?.teachingSession?.code ||
-                  p.launch?.code ||
-                  p.code}
-              </strong>
-            </p>
+      {p.launch?.liveSession?.phase !== "lobby" && (
+        <Btn kind="outline" onClick={toggleAccess}>
+          {showAccess ? "Masquer le code d’accès" : "Afficher le code d’accès"}
+        </Btn>
+      )}
+      {(p.launch?.liveSession?.phase === "lobby" || showAccess) && (
+        <section
+          className={`panel-card ${(p.status || p.launch?.status) === "open" ? "" : "projection-access-compact"}`}
+          aria-label="Rejoindre la séance"
+        >
+          <h2>
+            {(p.status || p.launch?.status) !== "open"
+              ? "Accès et reprise de la séance"
+              : p.launch?.liveSession?.phase === "lobby"
+                ? "Bienvenue dans la séance"
+                : p.launch?.liveSession?.phase === "case"
+                  ? "Présentation du cas"
+                  : "Réponses en cours"}
+          </h2>
+          <div className="projection-session-access">
+            <QRCodeSVG
+              value={new URL(
+                `/join/${encodeURIComponent(sessionCode || p.launch?.teachingSession?.code || p.launch?.code || p.code)}`,
+                window.location.origin,
+              ).toString()}
+              size={240}
+              title="Rejoindre la séance"
+            />
+            <div>
+              <span>
+                Scannez le QR code ou saisissez le code sur la page d’accueil
+              </span>
+              <ShortJoinAddress />
+              <p>
+                <strong>
+                  {sessionCode ||
+                    p.launch?.teachingSession?.code ||
+                    p.launch?.code ||
+                    p.code}
+                </strong>
+              </p>
+            </div>
           </div>
-        </div>
-        <p>
-          {p.launch?.participantCount ?? 0} personne(s) ont rejoint ·{" "}
-          {p.launch?.submissionCount ?? 0} réponse(s) soumise(s).
-        </p>
-        <p>
-          {(p.status || p.launch?.status) !== "open"
-            ? "Les réponses sont fermées. Les participants peuvent retrouver leur propre copie dans le navigateur utilisé pour répondre."
-            : p.launch?.liveSession?.phase === "lobby"
-              ? "Le professeur présentera bientôt le cas. Les réponses ne sont pas encore ouvertes."
-              : p.launch?.liveSession?.phase === "case"
-                ? "Prenez connaissance du cas. Attendez le signal du professeur pour répondre."
-                : "Les résultats restent masqués pendant la collecte."}
-        </p>
-      </section>
+          <p>
+            {p.launch?.participantCount ?? 0} personne(s) ont rejoint ·{" "}
+            {p.launch?.submissionCount ?? 0} réponse(s) soumise(s).
+          </p>
+          <p>
+            {(p.status || p.launch?.status) !== "open"
+              ? "Les réponses sont fermées. Les participants peuvent retrouver leur propre copie dans le navigateur utilisé pour répondre."
+              : p.launch?.liveSession?.phase === "lobby"
+                ? "Le professeur présentera bientôt le cas. Les réponses ne sont pas encore ouvertes."
+                : p.launch?.liveSession?.phase === "case"
+                  ? "Prenez connaissance du cas. Attendez le signal du professeur pour répondre."
+                  : "Les résultats restent masqués pendant la collecte."}
+          </p>
+        </section>
+      )}
       {(p.status || p.launch?.status) === "open" ? (
         <>
           <SessionCountdown
