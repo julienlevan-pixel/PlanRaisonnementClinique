@@ -81,7 +81,7 @@ try {
       await new Promise(resolve => setTimeout(resolve, 100));
     }
     if (!ready) throw new Error("The local test API did not become ready.");
-    await run("pnpm", ["--filter", "@workspace/prc-pharmacie", "run", "test:e2e", "--grep", "real PostgreSQL workflow", "--workers=1"]);
+    await run("pnpm", ["--filter", "@workspace/prc-pharmacie", "run", "test:e2e", "--grep", process.env.PRC_E2E_GREP ?? "real PostgreSQL workflow", "--workers=1"]);
   }
 } catch (error) {
   console.error(error.message);

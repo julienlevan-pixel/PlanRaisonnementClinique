@@ -1,10 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
-  ChevronDown,
   Copy,
-  FlaskConical,
   KeyRound,
   Plus,
   Search,
@@ -25,13 +23,7 @@ import { Btn, ErrorBox, Loading, SectionTitle, Shell } from "../app/ui";
 import { dateLabel, getError } from "../app/utils";
 import { PasswordNotice } from "./Auth";
 import { Dashboard } from "./Dashboard";
-import { CasePreview } from "./CasePreview";
-import {
-  usePrcLibrary,
-  workflowLabel,
-  type CasePreviewData,
-  type PrcSummary,
-} from "./library-model";
+import { usePrcLibrary, workflowLabel, type PrcSummary } from "./library-model";
 import "./library-editor.css";
 import "./public-home.css";
 
@@ -59,7 +51,6 @@ export function Home({
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const publicDemoDetails = useRef<HTMLDetailsElement>(null);
   const [, navigate] = useLocation();
   const cache = useQueryClient();
   useEffect(() => {
@@ -71,9 +62,9 @@ export function Home({
     archived,
     canWork && view === "library",
   );
-  const publicDemo = useQuery({
-    queryKey: ["public-demo-case"],
-    queryFn: () => api<CasePreviewData>("/api/demo-case"),
+  const example = useQuery({
+    queryKey: ["public-case-presentation"],
+    queryFn: () => api<{ name: string; scenario: string }>("/api/demo-case"),
     enabled: !current.isLoading && !user && view === "dashboard",
     staleTime: Infinity,
   });
@@ -127,7 +118,8 @@ export function Home({
       prc.workflow?.panelLaunchId
     )
       navigate(`/activity/${prc.workflow.panelLaunchId}`);
-    else if (step === "students") navigate(`/prc/${prc.id}`);
+    else if (step === "students")
+      navigate(`/seances?new=1&prcId=${encodeURIComponent(prc.id)}`);
     else operation.mutate({ kind: "launch", id: prc.id, role: "panel" });
   };
   const join = (event: FormEvent) => {
@@ -216,59 +208,24 @@ export function Home({
                 </div>
               </form>
               <ResumeParticipation />
-              <a
-                className="public-demo-link"
-                href="#demo-toux"
-                onClick={() => {
-                  if (publicDemoDetails.current)
-                    publicDemoDetails.current.open = true;
-                }}
-              >
-                Découvrir l’exemple « Toux » <ArrowRight size={15} />
-              </a>
             </div>
           </section>
-          <details
-            ref={publicDemoDetails}
-            id="demo-toux"
-            className="public-demo-section public-demo-disclosure"
-          >
-            <summary>
-              <span className="demo-summary-icon" aria-hidden="true">
-                <FlaskConical size={23} />
-              </span>
-              <span className="demo-summary-copy">
-                <span className="demo-summary-title">
-                  Découvrir un exemple : Toux
-                </span>
-                <span className="demo-summary-description">
-                  Un cas clinique · 20 données · Deux impressions cliniques
-                </span>
-              </span>
-              <span className="demo-summary-action">
-                <span className="demo-label-open">Voir le questionnaire</span>
-                <span className="demo-label-close">Refermer l’exemple</span>
-                <ChevronDown size={20} aria-hidden="true" />
-              </span>
-            </summary>
-            <div className="public-demo-body">
-              <h2 className="public-demo-caption">Présentation du cas</h2>
-              {publicDemo.isLoading ? (
-                <Loading label="Chargement du cas…" />
-              ) : publicDemo.isError ? (
-                <ErrorBox
-                  message="L’exemple n’est pas disponible pour le moment."
-                  retry={() => publicDemo.refetch()}
-                />
-              ) : publicDemo.data ? (
-                <CasePreview
-                  data={publicDemo.data}
-                  title="Toux — essai du tableau"
-                  publicExample
-                />
-              ) : null}
-            </div>
-          </details>
+          <section className="public-case-presentation">
+            <h2>Présentation du cas — Toux</h2>
+            <p>Cas fictif</p>
+            {example.isPending ? (
+              <Loading />
+            ) : example.isError ? (
+              <ErrorBox
+                message="Le cas n’a pas pu être chargé."
+                retry={() => example.refetch()}
+              />
+            ) : (
+              example.data.scenario
+                .split("\n\n")
+                .map((paragraph, index) => <p key={index}>{paragraph}</p>)
+            )}
+          </section>
         </main>
         <footer className="public-prc-footer">
           Ce logiciel a été créé par la Faculté de pharmacie de l’Université de
@@ -420,7 +377,7 @@ export function Home({
                         className="library-text-link"
                         href={`/prc/${prc.id}`}
                       >
-                        Modifier / historique
+                        Modifier le PRC
                       </Link>
                       <details className="library-more">
                         <summary>Autres actions</summary>

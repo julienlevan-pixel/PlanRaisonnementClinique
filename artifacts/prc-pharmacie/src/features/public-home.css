@@ -282,3 +282,24 @@
     transition: none;
   }
 }
+
+.public-case-presentation {
+  max-width: 960px;
+  margin: 32px auto;
+  padding: clamp(24px, 4vw, 48px);
+  border: 1px solid var(--border, #d8e3dd);
+  border-radius: 16px;
+  background: var(--card, #fff);
+}
+.public-case-presentation h2 {
+  margin-bottom: 12px;
+  font-family: "Instrument Serif", Georgia, serif;
+  font-size: clamp(26px, 3vw, 34px);
+}
+.public-case-presentation p {
+  margin: 0 0 18px;
+  line-height: 1.8;
+}
+.public-case-presentation p:last-child {
+  margin-bottom: 0;
+}

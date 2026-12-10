@@ -1,4 +1,5 @@
 import { revealTicket } from "./reveal-ticket.js";
+import { publicDemoScenario } from "./demo-case.js";
 import { randomBytes } from "node:crypto";
 import { normalizeAccessCode } from "./access-code.js";
 import { AttendanceError, handleAttendance } from "./attendance.js";
@@ -31,8 +32,6 @@ import {
   type Choice,
   type PanelDistribution,
 } from "./scoring.js";
-import { demoCase, publicDemoScenario } from "./demo-case.js";
-import { ensureTeacherDemo, DemoSetupError } from "./demo.js";
 import { deploymentDatabaseError } from "./deployment.js";
 import { buildStudentReview, type DeliveryMode } from "./student-review.js";
 import { gradeDistribution } from "./grade-distribution.js";
@@ -1618,8 +1617,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
   const joinCode = rawJoinCode
     ? normalizeAccessCode(decodeURIComponent(rawJoinCode))
     : "";
-  const isSessionCode =
-    joinCode.startsWith("S-") || /^S[A-Z2-9]{5}$/.test(joinCode);
+  const isSessionCode = Boolean(joinCode);
   const relevant =
     path.startsWith("/api/teaching-sessions") ||
     path.startsWith("/api/participant/teaching-session") ||
@@ -1633,7 +1631,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
         `SELECT p.id,p.extended_requirements,p.current_version,v.name,v.scenario,v.instructions,v.diagnostics,v.observations,
       EXISTS(SELECT 1 FROM prc_private.launches l JOIN prc_private.references r ON r.launch_id=l.id WHERE l.prc_id=p.id AND l.case_version=p.current_version AND NOT l.is_trial AND r.status='validated') AS corrected
       FROM prc_private.prcs p JOIN prc_private.prc_versions v ON v.prc_id=p.id AND v.version=p.current_version
-      WHERE p.archived_at IS NULL AND prc_private.can_access_prc(p.id,$1,true) ORDER BY p.updated_at DESC`,
+      WHERE NOT p.is_demo AND p.archived_at IS NULL AND prc_private.can_access_prc(p.id,$1,true) ORDER BY p.updated_at DESC`,
         [teacher.id],
       )
     ).rows;
@@ -1725,7 +1723,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
           );
       }
       const id = newId(),
-        code = await publicCode(client, true);
+        code = await publicCode(client, true, input.code);
       await client.query(
         "INSERT INTO prc_private.teaching_sessions(id,owner_id,name,code,role) VALUES($1,$2,$3,$4,$5)",
         [id, teacher.id, name, code, role],
@@ -1776,7 +1774,7 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
         [joinCode],
       )
     ).rows[0];
-    if (!found) fail(404, "Code de séance introuvable.");
+    if (!found) return undefined;
     const principal = await getPrincipal(
       new Request(new URL("/api/participant/response", request.url), {
         headers: request.headers,
@@ -2032,6 +2030,45 @@ async function handleTeaching(request: Request): Promise<Response | undefined> {
   if (detail) {
     const id = segment(detail[1]);
     const { teacher, session } = await ownedTeachingSession(request, id);
+    if (method === "DELETE" && !detail[2]) {
+      const input = await body(request);
+      if (input.confirm !== true)
+        fail(400, "Confirmez la suppression de la séance.");
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const locked = await lockTeaching(client, id, teacher);
+        const launchIds = locked.cases.map((c) => c.id);
+        const shared = await client.query(
+          "SELECT 1 FROM prc_private.references r JOIN prc_private.launches l ON l.reference_id=r.id WHERE r.launch_id=ANY($1::uuid[]) LIMIT 1",
+          [launchIds],
+        );
+        if (shared.rowCount)
+          fail(
+            409,
+            "Un corrigé de cette séance est utilisé par une activité. Archivez cette séance.",
+          );
+        await client.query(
+          "DELETE FROM prc_private.references WHERE launch_id=ANY($1::uuid[])",
+          [launchIds],
+        );
+        await client.query(
+          "DELETE FROM prc_private.teaching_sessions WHERE id=$1",
+          [id],
+        );
+        await client.query(
+          "DELETE FROM prc_private.launches WHERE id=ANY($1::uuid[])",
+          [launchIds],
+        );
+        await client.query("COMMIT");
+        return send({ deleted: true });
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      } finally {
+        client.release();
+      }
+    }
     if (method === "GET" && (!detail[2] || detail[2] === "projection")) {
       const cases = await teachingCases(id);
       return send({
@@ -2289,7 +2326,7 @@ async function handle(request: Request): Promise<Response> {
   if (method === "GET" && path.endsWith("/healthz"))
     return send({ status: "ok" });
   if (method === "GET" && path === "/api/demo-case")
-    return send({ ...demoCase, scenario: publicDemoScenario });
+    return send({ name: "Toux", scenario: publicDemoScenario });
   if (method === "GET" && path === "/api/participant/resume") {
     const participant = await getPrincipal(request);
     if (participant?.kind !== "participant") return send({ available: false });
@@ -2415,15 +2452,7 @@ async function handle(request: Request): Promise<Response> {
   const teachingResponse = await handleTeaching(request);
   if (teachingResponse) return teachingResponse;
 
-  if (method === "POST" && path === "/api/demo") {
-    await requireTeacher(request);
-    try {
-      return send(await ensureTeacherDemo(request, handleApiRequest));
-    } catch (error) {
-      if (error instanceof DemoSetupError) fail(error.status, error.message);
-      throw error;
-    }
-  }
+  if (path === "/api/demo") fail(410, "La démonstration a été retirée.");
 
   if (method === "POST" && path === "/api/auth/login") {
     const input = await body(request);
@@ -3211,29 +3240,8 @@ async function handle(request: Request): Promise<Response> {
   }
 
   const demoSessionMatch = match(/^\/api\/prcs\/([^/]+)\/demo-session$/);
-  if (demoSessionMatch && method === "POST") {
-    await requireTeacher(request);
-    const input = await body(request);
-    if (!["synchronous", "asynchronous"].includes(String(input.deliveryMode)))
-      fail(400, "Le professeur doit choisir la modalité de la démonstration.");
-    // The teacher's explicit mode choice authorizes asynchronous access.
-    // Students can only join the resulting immutable, server-configured mode.
-    return send(
-      mapLaunch(
-        await createLaunch(
-          request,
-          segment(demoSessionMatch[1]),
-          {
-            role: "students",
-            deliveryMode: input.deliveryMode,
-            sessionMode: input.sessionMode,
-          },
-          false,
-          true,
-        ),
-      ),
-    );
-  }
+  if (demoSessionMatch && method === "POST")
+    fail(410, "La démonstration a été retirée.");
 
   const launchesForPrc = match(/^\/api\/prcs\/([^/]+)\/launches$/);
   if (launchesForPrc && method === "POST") {
@@ -4494,24 +4502,32 @@ async function handle(request: Request): Promise<Response> {
 async function publicCode(
   client: PoolClient,
   session = false,
+  requested?: unknown,
 ): Promise<string> {
+  const custom =
+    requested == null || requested === ""
+      ? ""
+      : stringValue(requested, "Code de séance", 6).toUpperCase();
+  if (custom && !/^[A-Z0-9]{3,6}$/.test(custom))
+    fail(400, "Le code doit contenir de 3 à 6 lettres ou chiffres.");
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   for (let attempt = 0; attempt < 12; attempt++) {
     const bytes = randomBytes(6);
     const code = Array.from(bytes, (b) => alphabet[b % alphabet.length]).join(
       "",
     );
-    const candidate = session ? "S" + code.slice(1) : code;
+    const candidate = custom || (session ? "S" + code.slice(1) : code);
     if (!session && candidate.startsWith("S")) continue;
     await client.query("SELECT pg_advisory_xact_lock(14710, hashtext($1))", [
       candidate,
     ]);
-    const table = session ? "teaching_sessions" : "launches";
     const existing = await client.query(
-      `SELECT 1 FROM prc_private.${table} WHERE code=$1`,
+      "SELECT 1 FROM prc_private.teaching_sessions WHERE code=$1 UNION ALL SELECT 1 FROM prc_private.launches WHERE code=$1",
       [candidate],
     );
     if (!existing.rowCount) return candidate;
+    if (custom)
+      fail(409, "Ce code est déjà utilisé. Choisissez un autre code.");
   }
   return fail(503, "Réessayez la création du code de séance.");
 }
